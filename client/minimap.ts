@@ -1,0 +1,67 @@
+import { HALF_DEPTH, HALF_WIDTH, river, props, BRIDGES } from '../shared/map.ts'
+import type { Battlefield } from './scene/battlefield.ts'
+
+const unit = 6
+const w = HALF_WIDTH * 2 * unit
+const h = HALF_DEPTH * 2 * unit
+const xPixel = (x: number) => (x + HALF_WIDTH) * unit
+const zPixel = (z: number) => (z + HALF_DEPTH) * unit
+
+export function minimap(canvas: HTMLCanvasElement, field: Battlefield, signal: AbortSignal) {
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')!
+  const terrain = document.createElement('canvas')
+  terrain.width = w
+  terrain.height = h
+  const bg = terrain.getContext('2d')!
+  bg.fillStyle = '#7e904e'
+  bg.fillRect(0, 0, w, h)
+  for (let i = 0; i < h; i++) {
+    bg.fillStyle = '#306c85'
+    bg.fillRect(xPixel(river(i / unit - HALF_DEPTH)) - 13, i, 26, 1)
+  }
+  bg.fillStyle = '#cfad70'
+  for (const z of BRIDGES) bg.fillRect(w / 2 - 29, zPixel(z) - 9, 58, 18)
+  for (const p of props) {
+    bg.fillStyle = p.type === 'keep' ? (p.x < 0 ? '#153d99' : '#af2938') :
+      p.type === 'rock' ? '#696858' : '#305d3e'
+    bg.beginPath()
+    bg.arc(xPixel(p.x), zPixel(p.z), p.radius * unit * 1.24, 0, 2 * Math.PI)
+    bg.fill()
+  }
+  function aim(event: PointerEvent) {
+    const rect = canvas.getBoundingClientRect()
+    field.focus({
+      x: ((event.clientX - rect.left) / rect.width * 2 - 1) * HALF_WIDTH,
+      z: ((event.clientY - rect.top) / rect.height * 2 - 1) * HALF_DEPTH
+    })
+  }
+  canvas.addEventListener('pointerdown', event => {
+    canvas.setPointerCapture(event.pointerId)
+    aim(event)
+  }, { signal })
+  canvas.addEventListener('pointermove', event => {
+    if (canvas.hasPointerCapture(event.pointerId)) aim(event)
+  }, { signal })
+  return () => {
+    ctx.drawImage(terrain, 0, 0)
+    for (const p of field.positions) {
+      ctx.fillStyle = p.side ? '#ff4147' : '#399bff'
+      ctx.strokeStyle = field.selection.has(p.id) ? '#fff9ac' : '#251c1a'
+      ctx.lineWidth = 1.8
+      ctx.beginPath()
+      ctx.arc(xPixel(p.x), zPixel(p.z), 5, 0, 2 * Math.PI)
+      ctx.fill()
+      ctx.stroke()
+    }
+    const { x, z, rx, rz, yaw } = field.bounds
+    ctx.save()
+    ctx.translate(xPixel(x), zPixel(z))
+    ctx.rotate(-yaw)
+    ctx.strokeStyle = '#fff6cf'
+    ctx.lineWidth = 2.4
+    ctx.strokeRect(-rx * unit, -rz * unit, rx * 2 * unit, rz * 2 * unit)
+    ctx.restore()
+  }
+}

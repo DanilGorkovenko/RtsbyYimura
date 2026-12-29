@@ -1,0 +1,32 @@
+{
+  "name": "rts-by-yimura",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node server/index.ts --dev",
+    "check": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "test:browser": "node --test tests/clients.e2e.ts",
+    "build": "npm run check && vite build",
+    "start": "node server/index.ts"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@fontsource-variable/manrope": "^5.2.5",
+    "@fontsource/cormorant-garamond": "^5.2.5",
+    "@types/node": "^24.0.0",
+    "@types/three": "~0.188.0",
+    "@types/ws": "^8.18.1",
+    "lucide": "^0.577.0",
+    "playwright": "^1.57.0",
+    "three": "~0.188.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.0.0"
+  }
+}

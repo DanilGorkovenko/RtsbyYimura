@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a1523">
+  <title>Рубеж Зари · Сетевая стратегия 1×1</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/client/style.css">
+  <script type="module" src="/client/main.ts"></script>
+</head>
+<body>
+  <main id="menu">
+    <div class="embers" aria-hidden="true"></div>
+    <section class="menu-content" aria-label="Главное меню">
+      <div class="crest" aria-hidden="true">
+        <svg viewBox="0 0 208 88" fill="none" stroke="currentColor" stroke-width="1.4">
+          <defs>
+            <g id="wing">
+              <path fill="currentColor" stroke="none" d="M0 23L63 37 77 50 50 46 31 39 59 42 24 35Z M30 44L74 53 82 61 57 57Z M54 58L81 65 90 72 74 69Z"/>
+              <path d="M46 28L72 33 78 41 M72 13L89 25 M83 9L94 22"/>
+            </g>
+          </defs>
+          <use href="#wing"/>
+          <use href="#wing" transform="translate(208 0) scale(-1 1)"/>
+          <circle cx="104" cy="45" r="23"/>
+          <circle cx="104" cy="45" r="19" opacity=".5"/>
+          <path d="M104 0L110 34 129 20 115 40 143 45 115 50 126 67 109 56 104 88 99 56 82 67 93 50 65 45 93 40 79 20 98 34Z" fill="currentColor" stroke="none"/>
+          <path d="M104 23L110 45 104 67 98 45Z" fill="#5b3a20" stroke="none"/>
+          <path d="M104 32L107 45 104 58 101 45Z" fill="#fff6cf" stroke="none"/>
+        </svg>
+      </div>
+      <h1>Рубеж<span>Зари</span></h1>
+      <div class="mode">Сетевая игра <span>◆</span> 1 × 1</div>
+      <div id="actions">
+        <button class="action primary" id="create"><i data-lucide="swords"></i>Создать комнату</button>
+        <button class="action secondary" id="join"><i data-lucide="link-2"></i>Присоединиться</button>
+        <button class="text-btn help"><i data-lucide="keyboard"></i>Управление</button>
+      </div>
+      <div id="loading" hidden role="status"><i data-lucide="loader"></i><span></span></div>
+    </section>
+    <div class="network" id="network"><span></span><output>Проверка связи</output></div>
+    <button class="square fullscreen" title="На весь экран" aria-label="На весь экран"><i data-lucide="maximize"></i></button>
+  </main>
+  <main id="match" hidden>
+    <canvas id="world" aria-label="Игровая карта"></canvas>
+    <div id="selection" hidden></div>
+    <section id="players" class="frame">
+      <div class="you"><i data-lucide="shield"></i><span id="side"></span></div>
+      <div class="them"><i data-lucide="shield"></i><span id="enemy"></span></div>
+    </section>
+    <div class="map-title frame"><i data-lucide="map"></i><span id="map-name"></span></div>
+    <nav class="tools">
+      <button class="square help" title="Управление" aria-label="Управление"><i data-lucide="circle-help"></i></button>
+      <button class="square fullscreen" title="На весь экран" aria-label="На весь экран"><i data-lucide="maximize"></i></button>
+      <button class="square" id="exit" title="Выйти из комнаты" aria-label="Выйти из комнаты"><i data-lucide="log-out"></i></button>
+    </nav>
+    <aside class="frame" id="invite" hidden>
+      <div class="eyebrow"><span class="glow"></span>В комнате 1 / 2</div>
+      <h2>Ждём соперника</h2>
+      <p>Отправьте ссылку второму игроку. Когда он войдёт, отряды будут готовы к движению.</p>
+      <input id="link" readonly aria-label="Ссылка на комнату">
+      <button class="action primary" id="copy"><i data-lucide="copy"></i><span>Скопировать ссылку</span></button>
+      <div class="code">Код комнаты <strong id="room"></strong></div>
+      <p class="local" id="lan-note" hidden></p>
+    </aside>
+    <div id="pause" class="frame" hidden role="status"><span></span><button class="text-btn" id="back">Выйти</button></div>
+    <div class="frame" id="map-frame"><canvas id="minimap" title="Переместить камеру" aria-label="Мини-карта"></canvas></div>
+    <section class="frame" id="command">
+      <div class="squad-top"><span id="squad-name"></span><span id="count"></span></div>
+      <div id="cards"></div>
+      <div class="orders">
+        <button id="all" title="Выделить всех (Q)"><i data-lucide="users"></i>Все<kbd>Q</kbd></button>
+        <button id="home" title="К отряду (Пробел)"><i data-lucide="crosshair"></i>К отряду</button>
+        <button id="stop" title="Остановить (X)"><i data-lucide="hand"></i>Стоп<kbd>X</kbd></button>
+      </div>
+    </section>
+    <div class="hint frame"><i data-lucide="mouse"></i><span>ЛКМ · Выбор<br>ПКМ · Движение</span></div>
+  </main>
+  <dialog id="join-dialog" class="frame">
+    <form id="join-form">
+      <button type="button" class="close" aria-label="Закрыть"><i data-lucide="x"></i></button>
+      <h2>Войти в комнату</h2>
+      <label for="invite-input">Ссылка или код от второго игрока</label>
+      <input id="invite-input" required autocomplete="off" spellcheck="false" maxlength="512" placeholder="Вставьте ссылку или 8 знаков" autofocus>
+      <p id="join-error" role="alert" hidden></p>
+      <button class="action primary"><i data-lucide="arrow-right"></i>Войти</button>
+    </form>
+  </dialog>
+  <dialog id="help-dialog" class="frame">
+    <button class="close" aria-label="Закрыть"><i data-lucide="x"></i></button>
+    <h2>Управление</h2>
+    <dl>
+      <dt>Выделить бойцов</dt><dd>ЛКМ или рамка</dd>
+      <dt>Изменить группу</dt><dd>Shift + ЛКМ</dd>
+      <dt>Выбрать один тип</dt><dd>Двойной щелчок</dd>
+      <dt>Идти к точке</dt><dd>ПКМ</dd>
+      <dt>Добавить точку маршрута</dt><dd>Shift + ПКМ</dd>
+      <dt>Выбрать всех / остановить</dt><dd>Q / X</dd>
+      <dt>Запомнить / выбрать группу</dt><dd>Ctrl + 1–9 / 1–9</dd>
+      <dt>Переместить камеру</dt><dd>WASD, стрелки, край экрана</dd>
+      <dt>Приблизить / отдалить</dt><dd>Колесо мыши</dd>
+      <dt>К выбранному отряду</dt><dd>Пробел</dd>
+    </dl>
+    <p>На сенсорном экране коснитесь бойца или портрета, затем земли. Сдвиньте карту пальцем. Для масштаба сведите или разведите два пальца.</p>
+  </dialog>
+  <dialog id="exit-dialog" class="frame">
+    <h2>Выйти из комнаты?</h2>
+    <p>Игра завершится для обоих участников.</p>
+    <button class="action primary" id="leave">Выйти</button>
+    <button class="text-btn close-action">Остаться</button>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

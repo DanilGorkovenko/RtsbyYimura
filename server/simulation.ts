@@ -64,6 +64,26 @@ export class Simulation {
     ...unit, path: [], orders: [], stalled: 0, retries: 0, closest: Infinity
   }))
 
+  // Checkpoints come from authoritative storage, never from a player.
+  static restore(checkpoint: Checkpoint) {
+    const world = new Simulation()
+    world.tick = checkpoint.tick
+    world.units = checkpoint.units
+    // JSON serializes the "no waypoint yet" sentinel Infinity as null.
+    for (const u of world.units) if (u.closest == null) u.closest = Infinity
+    return world
+  }
+
+  advanceTo(tick: number) {
+    while (this.tick < tick) {
+      if (this.units.every(u => !u.path.length)) {
+        this.tick = tick
+        break
+      }
+      this.step()
+    }
+  }
+
   snapshot() {
     return {
       type: 'snapshot' as const, tick: this.tick,
@@ -119,3 +139,5 @@ export class Simulation {
     for (const unit of this.units) advance(unit, this.units)
   }
 }
+
+export type Checkpoint = Pick<Simulation, 'tick' | 'units'>

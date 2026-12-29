@@ -1,0 +1,6 @@
+CREATE TABLE matches (
+  code TEXT PRIMARY KEY NOT NULL,
+  revision INTEGER NOT NULL,
+  expires INTEGER NOT NULL,
+  payload TEXT NOT NULL
+);

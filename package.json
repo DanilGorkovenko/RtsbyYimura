@@ -1,6 +1,6 @@
 {
   "name": "rts-by-yimura",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,10 +8,12 @@
   },
   "scripts": {
     "dev": "node server/index.ts --dev",
+    "dev:online": "node server/index.ts --dev --online",
     "check": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
     "test:browser": "node --test tests/clients.e2e.ts",
-    "build": "npm run check && vite build",
+    "build": "npm run check && node scripts/build.mjs",
+    "build:online": "npm run check && node scripts/build.mjs --online",
     "start": "node server/index.ts"
   },
   "dependencies": {

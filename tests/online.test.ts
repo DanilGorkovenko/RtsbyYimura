@@ -1,0 +1,121 @@
+import test, { type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { exchange } from '../server/online/match.ts'
+import { localDatabase } from '../server/online/local.ts'
+import { api } from '../server/online/api.ts'
+import { Simulation } from '../server/simulation.ts'
+import { ROOM_FORMAT } from '../shared/protocol.ts'
+import type { OnlineReply } from '../shared/online.ts'
+
+const blue = { key: 'a'.repeat(32), instance: 'b'.repeat(32) }
+const red = { key: 'c'.repeat(32), instance: 'd'.repeat(32) }
+const third = { key: 'e'.repeat(32), instance: 'f'.repeat(32) }
+const move = { type: 'move', queue: false, target: { x: 0, z: 0 }, seq: 1 }
+const sync = { type: 'sync' }
+
+function ok(response: OnlineReply) {
+  if ('closed' in response) assert.fail(response.closed)
+  return response
+}
+
+async function setup(t: TestContext) {
+  const { database, close } = localDatabase()
+  t.after(close)
+  let now = 10_000
+  const clock = () => now
+  const start = ok(await exchange(database, { type: 'create', ...blue }, clock))
+  assert.match(start.room, ROOM_FORMAT)
+  assert.equal(start.side, 0)
+  assert.equal(start.phase, 'waiting')
+  assert.ok(!JSON.stringify(start).includes(blue.key))
+  const send = (user: typeof blue, data: object) =>
+    exchange(database, { ...user, ...data, room: start.room }, clock)
+  return { database, send, advance: (ms: number) => { now += ms } }
+}
+
+test('only one of two simultaneous guests gets the last seat', async t => {
+  const { send } = await setup(t)
+  const results = await Promise.all([red, third].map(user => send(user, { type: 'join' })))
+  assert.equal(results.filter(r => 'side' in r && r.side === 1).length, 1)
+  assert.equal(results.filter(r => 'closed' in r && /два игрока/.test(r.closed)).length, 1)
+  const host = ok(await send(blue, sync))
+  assert.equal(host.phase, 'playing')
+  assert.ok(!JSON.stringify(host).includes(red.key))
+  assert.equal(ok(await send(blue, { ...sync, revision: host.revision })).checkpoint, undefined)
+})
+
+test('two writers retain both moves, forbid foreign units and reject forged coordinates', async t => {
+  const { send, advance } = await setup(t)
+  assert.ok(ok(await send(blue, { ...move, ids: [0] })).error)
+  await send(red, { type: 'join' })
+  assert.match(ok(await send(red, { ...move, ids: [0, 7] })).error!, /своим/)
+  assert.ok(ok(await send(blue, { ...move, ids: [0], target: { x: 34, z: 1 } })).error)
+  const orders = await Promise.all([send(blue, { ...move, ids: [1] }), send(red, { ...move, ids: [7] })])
+  for (const order of orders) assert.deepEqual(ok(order).accepted, { x: 0, z: 0 })
+  advance(1350)
+  const states = await Promise.all([blue, red].map(async who => {
+    const r = ok(await send(who, sync))
+    const world = Simulation.restore(JSON.parse(JSON.stringify(r.checkpoint)))
+    world.advanceTo(r.tick)
+    return world.snapshot()
+  }))
+  assert.deepEqual(states[0], states[1])
+  assert.equal(states[0].tick, 27)
+  assert.ok(states[0].units[1].x > -8 && states[0].units[7].x < 8)
+  assert.equal(states[0].units[0].x, -9)
+  const queued = { ...move, ids: [1], queue: true, seq: 2, target: { x: 5, z: 0 } }
+  const first = ok(await send(blue, queued))
+  const retry = ok(await send(blue, queued))
+  assert.equal(first.revision, retry.revision)
+  assert.equal(retry.checkpoint!.units[1].orders.length, 1)
+})
+
+test('pause freezes simulation, same seat resumes, old tab and third player are refused', async t => {
+  const { send, advance } = await setup(t)
+  await send(red, { type: 'join' })
+  await send(blue, { ...move, ids: [1] })
+  advance(9750)
+  await send(blue, sync)
+  advance(3300)
+  const paused = ok(await send(blue, sync))
+  assert.equal(paused.phase, 'paused')
+  assert.equal(paused.tick, 240)
+  assert.equal(paused.seconds, 89)
+  assert.ok('closed' in await send(third, { type: 'join' }))
+  assert.ok('closed' in await send(third, { type: 'leave' }))
+  advance(5000)
+  const fresh = { ...red, instance: '1'.repeat(32) }
+  const back = ok(await send(fresh, { type: 'join', resume: true }))
+  assert.equal(back.side, 1)
+  assert.equal(back.phase, 'playing')
+  assert.equal(back.tick, paused.tick)
+  assert.deepEqual(back.checkpoint, paused.checkpoint)
+  assert.ok('closed' in await send(red, sync))
+  advance(500)
+  assert.equal(ok(await send(blue, sync)).tick, 250)
+  await send(fresh, { type: 'leave' })
+  assert.deepEqual(await send(blue, sync), { closed: 'Игрок вышел из комнаты.' })
+})
+
+test('stale online rooms expire even if both devices went offline', async t => {
+  const { send, advance } = await setup(t)
+  await send(red, { type: 'join' })
+  advance(102_001)
+  assert.ok('closed' in await send(blue, { type: 'join', resume: true }))
+})
+
+test('HTTPS entry point checks type, size and origin, serves no secrets', async t => {
+  const { database } = await setup(t)
+  const call = (body: string, origin = 'same-origin') => api(new Request('https://example.org/api/room', {
+    method: 'POST', body, headers: { 'content-type': 'application/json', 'sec-fetch-site': origin }
+  }), database)
+  assert.equal((await call('{"type":"create"}', 'cross-site')).status, 403)
+  assert.equal((await call('')).status, 400)
+  assert.equal((await call('x'.repeat(2049))).status, 413)
+  const result = await call(JSON.stringify({ type: 'create', ...red }))
+  assert.equal(result.status, 200)
+  assert.equal(result.headers.get('cache-control'), 'no-store')
+  const json = await result.text()
+  assert.ok(!json.includes(red.key) && !json.includes(red.instance))
+  assert.equal(JSON.parse(json).phase, 'waiting')
+})

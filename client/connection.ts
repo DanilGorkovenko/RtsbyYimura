@@ -7,7 +7,7 @@ export function roomCode(input: string) {
   return ROOM_FORMAT.test(code) ? code : ''
 }
 
-function session(code: string, token?: string) {
+export function session(code: string, token?: string) {
   const key = 'dawn:' + code
   try {
     if (token === '') sessionStorage.removeItem(key)

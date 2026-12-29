@@ -6,6 +6,7 @@ import { TEAMS, type Phase, type ServerMessage } from '../shared/protocol.ts'
 import { MAP_NAME } from '../shared/map.ts'
 import { Battlefield } from './scene/battlefield.ts'
 import { controls } from './controls.ts'
+import { OnlineConnection } from './online.ts'
 import { Connection, roomCode } from './connection.ts'
 
 createIcons({ icons: {
@@ -52,7 +53,7 @@ async function checkServer() {
     if (!health.ok) throw Error()
     lan = health.lan
     status.dataset.state = 'online'
-    status.querySelector('output')!.textContent = 'Сервер в сети'
+    status.querySelector('output')!.textContent = health.online ? 'Сервер в сети · Онлайн 1×1' : 'Сервер в сети'
   } catch {
     status.dataset.state = 'offline'
     status.querySelector('output')!.textContent = 'Сервер недоступен'
@@ -60,7 +61,7 @@ async function checkServer() {
 }
 
 function showInvite(code: string) {
-  const url = new URL(location.href)
+  const url = new URL(location.pathname, location.origin)
   if (lan) url.hostname = lan
   url.hash = code
   link.value = url.href
@@ -68,6 +69,11 @@ function showInvite(code: string) {
   copyText.textContent = 'Скопировать ссылку'
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
   const note = el('lan-note')
+  if (import.meta.env.VITE_ONLINE && !local && !import.meta.env.DEV) {
+    note.hidden = false
+    note.textContent = 'Можно играть из разных сетей. Оставьте эту вкладку открытой.'
+    return
+  }
   note.hidden = !lan && !local
   note.textContent = local ? 'Этот адрес доступен на одном устройстве. Для игры по Wi-Fi откройте игру по IP компьютера.' :
     'Для игры по этой ссылке подключите оба устройства к одной сети.'
@@ -96,7 +102,7 @@ function onMessage(data: ServerMessage) {
       } catch (e) {
         console.error(e)
         connection.end()
-        toast('Для трёхмерной карты требуется WebGL 2. Проверьте аппаратное ускорение в браузере.', 8000)
+        toast('Не удалось открыть карту. Обновите страницу или попробуйте другой браузер.', 8000)
         return
       }
       controlsAbort = new AbortController()
@@ -143,7 +149,8 @@ function onMessage(data: ServerMessage) {
   }
 }
 
-const connection = new Connection({
+const Transport = import.meta.env.VITE_ONLINE ? OnlineConnection : Connection
+const connection = new Transport({
   message: onMessage,
   reconnect() {
     clearInterval(timer)

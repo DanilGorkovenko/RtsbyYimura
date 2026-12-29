@@ -5,6 +5,7 @@ import stats from '../../shared/units.json'
 import { landscape, groundY } from './landscape.ts'
 import { makeSoldier, portraits } from './soldier.ts'
 import { banners } from './shapes.ts'
+import { SoftwareRenderer } from './software.ts'
 import { TerrainCache } from './terrainCache.ts'
 
 function addActor(scene: T.Scene, soldier: Soldier, local: Side) {
@@ -37,7 +38,8 @@ function addActor(scene: T.Scene, soldier: Soldier, local: Side) {
 }
 
 export class Battlefield {
-  private renderer: T.WebGLRenderer
+  private renderer?: T.WebGLRenderer
+  private software?: SoftwareRenderer
   private scene = new T.Scene()
   private terrain = new T.Scene()
   private cache = new TerrainCache(this.scene)
@@ -62,13 +64,6 @@ export class Battlefield {
 
   constructor(canvas: HTMLCanvasElement, roster: Soldier[], side: Side) {
     this.canvas = canvas
-    this.renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
-    this.icons = portraits(this.renderer, side)
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7))
-    this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = T.PCFShadowMap
-    this.renderer.shadowMap.autoUpdate = false
-    this.renderer.shadowMap.needsUpdate = true
     this.terrain.background = new T.Color('#99c8b9')
     const sky = new T.HemisphereLight('#fffbef', '#b0b6cd', 1.6)
     this.terrain.add(sky)
@@ -84,6 +79,19 @@ export class Battlefield {
     sun.shadow.camera.updateProjectionMatrix()
     this.terrain.add(sun)
     this.water = landscape(this.terrain, this.scene)
+    const context = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })
+    if (context) {
+      this.renderer = new T.WebGLRenderer({ canvas, context, antialias: true, alpha: false, powerPreference: 'high-performance' })
+      this.icons = portraits(this.renderer, side)
+      this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.7))
+      this.renderer.shadowMap.enabled = true
+      this.renderer.shadowMap.type = T.PCFShadowMap
+      this.renderer.shadowMap.autoUpdate = false
+      this.renderer.shadowMap.needsUpdate = true
+    } else {
+      this.software = new SoftwareRenderer(canvas, this.terrain, this.angle, this.yaw)
+      this.icons = this.software.portraits(side)
+    }
     this.actors = roster.map(unit => addActor(this.scene, unit, side))
     this.marker.rotation.x = -Math.PI / 2
     this.scene.add(this.marker)
@@ -96,7 +104,12 @@ export class Battlefield {
   resize() {
     const { clientWidth: width, clientHeight: height } = this.canvas
     if (!width || !height) return
-    this.renderer.setSize(width, height, false)
+    if (this.renderer) this.renderer.setSize(width, height, false)
+    else {
+      const dpr = Math.min(devicePixelRatio, 1.5)
+      this.canvas.width = Math.round(width * dpr)
+      this.canvas.height = Math.round(height * dpr)
+    }
     this.view = { width, height }
     this.updateCamera()
   }
@@ -255,8 +268,10 @@ export class Battlefield {
       this.marker.scale.setScalar(0.45 + age * 1.1)
       this.marker.material.opacity = 1 - age
     }
-    this.cache.update(this.renderer, this.terrain, this.camera)
-    this.renderer.render(this.scene, this.camera)
+    if (this.renderer) {
+      this.cache.update(this.renderer, this.terrain, this.camera)
+      this.renderer.render(this.scene, this.camera)
+    } else this.software!.draw(this.center, this.camera.right, this.actors, this.marker)
   }
 
   dispose() {
@@ -269,6 +284,7 @@ export class Battlefield {
         if (object instanceof T.InstancedMesh) object.dispose()
       } else if (object instanceof T.DirectionalLight) object.shadow.dispose()
     })
-    this.renderer.dispose()
+    this.renderer?.dispose()
+    this.software?.dispose()
   }
 }

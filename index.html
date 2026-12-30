@@ -35,7 +35,10 @@
       <div id="actions">
         <button class="action primary" id="create"><i data-lucide="swords"></i>Создать комнату</button>
         <button class="action secondary" id="join"><i data-lucide="link-2"></i>Присоединиться</button>
-        <button class="text-btn help"><i data-lucide="keyboard"></i>Управление</button>
+        <div class="minor-actions">
+          <button class="text-btn" id="practice" title="Потренироваться в одиночку"><i data-lucide="hammer"></i>Тренировка</button>
+          <button class="text-btn help"><i data-lucide="keyboard"></i>Управление</button>
+        </div>
       </div>
       <div id="loading" hidden role="status"><i data-lucide="loader"></i><span></span></div>
     </section>
@@ -44,12 +47,18 @@
   </main>
   <main id="match" hidden>
     <canvas id="world" aria-label="Игровая карта"></canvas>
+    <canvas id="indicators" aria-hidden="true"></canvas>
     <div id="selection" hidden></div>
     <section id="players" class="frame">
       <div class="you"><i data-lucide="shield"></i><span id="side"></span></div>
       <div class="them"><i data-lucide="shield"></i><span id="enemy"></span></div>
     </section>
-    <div class="map-title frame"><i data-lucide="map"></i><span id="map-name"></span></div>
+    <section id="resources" class="frame" aria-label="Ресурсы базы">
+      <div title="Золото из шахт"><i data-lucide="coins"></i><div><span>Золото</span><strong id="gold">320</strong></div></div>
+      <div title="Древесина из леса"><i data-lucide="logs"></i><div><span>Древесина</span><strong id="wood">180</strong></div></div>
+      <div title="Население и доступные места. Дом даёт 10 мест"><i data-lucide="wheat"></i><div><span>Население</span><strong id="food">9 / 12</strong></div></div>
+      <div title="Доля добычи после содержания армии. До 50 жителей — 100%, до 80 — 70%, далее — 40%"><i data-lucide="scale"></i><div><span>Доход</span><strong id="upkeep">100%</strong></div></div>
+    </section>
     <nav class="tools">
       <button class="square help" title="Управление" aria-label="Управление"><i data-lucide="circle-help"></i></button>
       <button class="square fullscreen" title="На весь экран" aria-label="На весь экран"><i data-lucide="maximize"></i></button>
@@ -58,25 +67,71 @@
     <aside class="frame" id="invite" hidden>
       <div class="eyebrow"><span class="glow"></span>В комнате 1 / 2</div>
       <h2>Ждём соперника</h2>
-      <p>Отправьте ссылку второму игроку. Когда он войдёт, отряды будут готовы к движению.</p>
+      <p>Отправьте ссылку второму игроку. Когда он войдёт, можно будет управлять отрядами и развивать базу.</p>
       <input id="link" readonly aria-label="Ссылка на комнату">
       <button class="action primary" id="copy"><i data-lucide="copy"></i><span>Скопировать ссылку</span></button>
       <div class="code">Код комнаты <strong id="room"></strong></div>
       <p class="local" id="lan-note" hidden></p>
     </aside>
     <div id="pause" class="frame" hidden role="status"><span></span><button class="text-btn" id="back">Выйти</button></div>
-    <div class="frame" id="map-frame"><canvas id="minimap" title="Переместить камеру" aria-label="Мини-карта"></canvas></div>
-    <section class="frame" id="command">
-      <div class="squad-top"><span id="squad-name"></span><span id="count"></span></div>
-      <div id="cards"></div>
-      <div class="orders">
-        <button id="all" title="Выделить всех (Q)"><i data-lucide="users"></i>Все<kbd>Q</kbd></button>
-        <button id="home" title="К отряду (Пробел)"><i data-lucide="crosshair"></i>К отряду</button>
-        <button id="stop" title="Остановить (X)"><i data-lucide="hand"></i>Стоп<kbd>X</kbd></button>
+    <div class="frame" id="map-frame"><canvas id="minimap" title="Переместить камеру" aria-label="Мини-карта"></canvas><span id="map-name"></span></div>
+    <section class="frame" id="command" aria-label="Команды">
+      <nav id="tabs">
+        <button id="all" title="Выбрать весь боевой отряд"><i data-lucide="swords"></i>Отряд<kbd>Q</kbd></button>
+        <button id="workers" title="Выбрать всех рабочих"><i data-lucide="pickaxe"></i>Рабочие<kbd>E</kbd></button>
+        <button id="base" title="К начальной крепости"><i data-lucide="castle"></i>Крепость<kbd>H</kbd></button>
+      </nav>
+      <div id="squad">
+        <div class="squad-top"><span id="squad-name"></span><span id="count"></span></div>
+        <div id="roster">
+          <div id="cards"></div>
+          <div id="work-summary" hidden></div>
+        </div>
+        <div class="orders" id="tasks" hidden>
+          <button id="dig" title="Отправить выбранных рабочих в ближайшую шахту"><i data-lucide="coins"></i>Золото</button>
+          <button id="chop" title="Рубить ближайшие деревья"><i data-lucide="trees"></i>Лес</button>
+          <button id="construct" title="Выбрать постройку (B)"><i data-lucide="hammer"></i>Строить</button>
+          <button id="fix" title="Чинить ближайшее повреждённое здание. 1 древесина на 20 прочности"><i data-lucide="wrench"></i>Ремонт</button>
+        </div>
+        <div class="orders" id="movement">
+          <button id="home" title="К выбранным бойцам (Пробел)"><i data-lucide="crosshair"></i><span id="home-label">К отряду</span></button>
+          <button id="stop" title="Прервать приказ"><i data-lucide="hand"></i>Стоп<kbd>X</kbd></button>
+        </div>
+      </div>
+      <div id="construction" hidden>
+        <div class="squad-top"><span>Постройки <small>· золото / древесина</small></span><button id="close-plans">Назад</button></div>
+        <div id="plans"></div>
+      </div>
+      <div id="blueprint" hidden>
+        <div class="squad-top"><span id="build-name"></span><span id="workers-count"></span></div>
+        <div id="plan-info"></div>
+        <div id="place-tip" role="status"></div>
+        <div class="orders"><button id="place" hidden>Построить здесь</button><button id="cancel-place">Отмена</button></div>
+      </div>
+      <div id="structure" hidden>
+        <div class="squad-top"><span id="structure-name"></span><span id="hp"></span></div>
+        <div class="gauge"><div id="hp-bar"></div></div>
+        <div id="description"></div>
+        <div class="orders" id="building-actions">
+          <button id="hire"><i data-lucide="user-plus"></i>Нанять рабочего · 45</button>
+          <button id="untrain" title="Отменить наём последнего рабочего и вернуть 45 золота">Отмена найма</button>
+          <button id="repair" title="1 древесина за 20 прочности"><i data-lucide="wrench"></i>Ремонт</button>
+          <button id="resume">Достроить</button>
+          <button id="refund" title="Вернуть 75% обоих ресурсов">Отменить · 75%</button>
+          <button id="sell-gold">50 зол. → 35 др.</button>
+          <button id="sell-wood">50 др. → 35 зол.</button>
+          <button id="demolish" title="Снести здание без возврата ресурсов">Снести</button>
+        </div>
       </div>
     </section>
-    <div class="hint frame"><i data-lucide="mouse"></i><span>ЛКМ · Выбор<br>ПКМ · Движение</span></div>
+    <div class="hint frame"><i data-lucide="mouse"></i><span id="hint-text">ЛКМ · Выбор<br>ПКМ · Приказ</span></div>
   </main>
+  <dialog id="demolish-dialog" class="frame">
+    <h2>Снести здание?</h2>
+    <p>Ресурсы за готовую постройку не возвращаются.</p>
+    <button id="confirm-demolish" class="action primary">Снести</button>
+    <button class="text-btn close-action">Оставить</button>
+  </dialog>
   <dialog id="join-dialog" class="frame">
     <form id="join-form">
       <button type="button" class="close" aria-label="Закрыть"><i data-lucide="x"></i></button>
@@ -96,17 +151,21 @@
       <dt>Выбрать один тип</dt><dd>Двойной щелчок</dd>
       <dt>Идти к точке</dt><dd>ПКМ</dd>
       <dt>Добавить точку маршрута</dt><dd>Shift + ПКМ</dd>
-      <dt>Выбрать всех / остановить</dt><dd>Q / X</dd>
+      <dt>Отряд / рабочие / крепость</dt><dd>Q / E / H</dd>
+      <dt>Сбор и ремонт</dt><dd>ПКМ по цели</dd>
+      <dt>Строительство / отмена</dt><dd>B / Esc</dd>
+      <dt>Остановить</dt><dd>X</dd>
       <dt>Запомнить / выбрать группу</dt><dd>Ctrl + 1–9 / 1–9</dd>
       <dt>Переместить камеру</dt><dd>WASD, стрелки, край экрана</dd>
       <dt>Приблизить / отдалить</dt><dd>Колесо мыши</dd>
       <dt>К выбранному отряду</dt><dd>Пробел</dd>
     </dl>
+    <p>Нажмите «Рабочие». Выберите один портрет или оставьте выделенной всю группу и нажмите «Золото» или «Лес». Рабочие доставят добычу на базу и вернутся к источнику. Значок на портрете показывает задание. «Строить» открывает чертежи. Нажмите на свободный участок или выберите здание для ремонта, найма и отмены стройки.</p>
     <p>На сенсорном экране коснитесь бойца или портрета, затем земли. Сдвиньте карту пальцем. Для масштаба сведите или разведите два пальца.</p>
   </dialog>
   <dialog id="exit-dialog" class="frame">
     <h2>Выйти из комнаты?</h2>
-    <p>Игра завершится для обоих участников.</p>
+    <p id="exit-note">Игра завершится для обоих участников.</p>
     <button class="action primary" id="leave">Выйти</button>
     <button class="text-btn close-action">Остаться</button>
   </dialog>

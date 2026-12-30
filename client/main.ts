@@ -1,7 +1,8 @@
 import {
   createIcons, createElement, Maximize, Minimize, CircleHelp, LogOut, Swords, Users, Link2,
-  Keyboard, ArrowRight, Loader, Shield, Map, Copy, Crosshair, Hand, Mouse, X
+  Keyboard, ArrowRight, Loader, Shield, Copy, Crosshair, Hand, Mouse, X, Logs, Coins, Wheat, Scale, Hammer, UserPlus, Pickaxe, Trees, Castle, Wrench
 } from 'lucide'
+import { Simulation } from '../server/simulation.ts'
 import { TEAMS, type Phase, type ServerMessage } from '../shared/protocol.ts'
 import { MAP_NAME } from '../shared/map.ts'
 import { Battlefield } from './scene/battlefield.ts'
@@ -11,7 +12,7 @@ import { Connection, roomCode } from './connection.ts'
 
 createIcons({ icons: {
   Maximize, CircleHelp, LogOut, Swords, Users, Link2, Keyboard, ArrowRight, Loader,
-  Shield, Map, Copy, Crosshair, Hand, Mouse, X
+  Shield, Copy, Crosshair, Hand, Mouse, X, Logs, Coins, Wheat, Scale, Hammer, UserPlus, Pickaxe, Trees, Castle, Wrench
 } })
 const el = (id: string) => document.getElementById(id)!
 const dialog = (id: string) => el(id + '-dialog') as HTMLDialogElement
@@ -31,6 +32,8 @@ let phase: Phase = 'waiting'
 let lan: string | undefined
 let fresh = false
 let busy = false
+let practice: Simulation | undefined
+let practiceTimer: number | undefined
 
 function toast(message: string, duration = 3400) {
   clearTimeout(toastTimer)
@@ -107,9 +110,15 @@ function onMessage(data: ServerMessage) {
       }
       controlsAbort = new AbortController()
       const tick = controls(field, data.side, action => {
-        if (phase === 'playing') connection.send(action)
+        if (practice) {
+          try {
+            const target = practice.command(0, action)
+            if (target) field?.mark(target)
+            onMessage(practice.snapshot())
+          } catch (error) { toast((error as Error).message) }
+        } else if (phase === 'playing') connection.send(action)
         else toast(phase === 'waiting' ? 'Приказы станут доступны, когда войдёт соперник.' : 'Соединение прервано')
-      }, controlsAbort.signal)
+      }, controlsAbort.signal, toast)
       const animate = (now: number) => {
         tick(now)
         field!.draw(now, phase !== 'playing')
@@ -125,7 +134,7 @@ function onMessage(data: ServerMessage) {
       pause.hidden = true
       el('invite').hidden = phase !== 'waiting'
       match.dataset.phase = phase
-      el('enemy').textContent = phase === 'playing' ? TEAMS[1 - Number(match.dataset.side)] :
+      el('enemy').textContent = practice ? 'Тренировка' : phase === 'playing' ? TEAMS[1 - Number(match.dataset.side)] :
         phase === 'paused' ? 'Нет связи' : 'Ожидание'
       if (phase === 'paused') {
         const end = Date.now() + data.seconds * 1000
@@ -133,12 +142,12 @@ function onMessage(data: ServerMessage) {
         countdown()
         timer = window.setInterval(countdown, 500)
       } else if (phase === 'playing' && before !== 'playing') {
-        toast(before === 'paused' ? 'Связь восстановлена' : 'Оба отряда на карте. Отдайте приказ!', 2600)
+        toast(before === 'paused' ? 'Связь восстановлена' : 'Выберите «Рабочие», чтобы начать добычу и стройку.', 3500)
       }
       break
     }
     case 'snapshot':
-      field?.sync(data.units, fresh || phase !== 'playing')
+      field?.sync(data.units, data.economy, fresh || phase !== 'playing')
       fresh = false
       break
     case 'accepted':
@@ -158,6 +167,8 @@ const connection = new Transport({
     else loading('Повторное подключение…')
   },
   end(message) {
+    clearInterval(practiceTimer)
+    practice = undefined
     clearInterval(timer)
     cancelAnimationFrame(frame)
     controlsAbort?.abort()
@@ -182,6 +193,20 @@ function start(code = '') {
 }
 
 el('create').onclick = () => start()
+el('practice').onclick = () => {
+  if (busy) return
+  loading('Готовим тренировку…')
+  practice = new Simulation()
+  onMessage({ type: 'welcome', roster: practice.units, room: '', token: '', side: 0 })
+  if (!practice) return
+  onMessage({ type: 'phase', phase: 'playing', seconds: 0 })
+  onMessage(practice.snapshot())
+  practiceTimer = window.setInterval(() => {
+    if (!practice || document.hidden) return
+    practice.advanceTo(practice.tick + 2)
+    onMessage(practice.snapshot())
+  }, 100)
+}
 el('join').onclick = () => {
   el('join-error').hidden = true
   input.value = ''
@@ -198,7 +223,10 @@ el('join-form').onsubmit = event => {
   dialog('join').close()
   start(code)
 }
-el('exit').onclick = () => dialog('exit').showModal()
+el('exit').onclick = () => {
+  el('exit-note').textContent = practice ? 'Тренировка завершится без сохранения.' : 'Игра завершится для обоих участников.'
+  dialog('exit').showModal()
+}
 el('leave').onclick = el('back').onclick = () => connection.end()
 link.onclick = () => link.select()
 el('copy').onclick = async () => {

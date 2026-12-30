@@ -1,4 +1,5 @@
 import { HALF_DEPTH, HALF_WIDTH, river, props, BRIDGES } from '../shared/map.ts'
+import { complete, radius } from '../shared/economy.ts'
 import type { Battlefield } from './scene/battlefield.ts'
 
 const unit = 6
@@ -15,20 +16,39 @@ export function minimap(canvas: HTMLCanvasElement, field: Battlefield, signal: A
   terrain.width = w
   terrain.height = h
   const bg = terrain.getContext('2d')!
-  bg.fillStyle = '#7e904e'
-  bg.fillRect(0, 0, w, h)
-  for (let i = 0; i < h; i++) {
-    bg.fillStyle = '#306c85'
-    bg.fillRect(xPixel(river(i / unit - HALF_DEPTH)) - 13, i, 26, 1)
-  }
-  bg.fillStyle = '#cfad70'
-  for (const z of BRIDGES) bg.fillRect(w / 2 - 29, zPixel(z) - 9, 58, 18)
-  for (const p of props) {
-    bg.fillStyle = p.type === 'keep' ? (p.x < 0 ? '#153d99' : '#af2938') :
-      p.type === 'rock' ? '#696858' : '#305d3e'
-    bg.beginPath()
-    bg.arc(xPixel(p.x), zPixel(p.z), p.radius * unit * 1.24, 0, 2 * Math.PI)
-    bg.fill()
+  let stamp = ''
+  function refreshTerrain() {
+    const cleared = Object.keys(field.economy.left).filter(k => !field.economy.left[Number(k)])
+    const next = 'map:' + cleared.join()
+    if (stamp === next) return
+    stamp = next
+    bg.fillStyle = '#7e904e'
+    bg.fillRect(0, 0, w, h)
+    for (let i = 0; i < h; i++) {
+      bg.fillStyle = '#306c85'
+      bg.fillRect(xPixel(river(i / unit - HALF_DEPTH)) - 13, i, 26, 1)
+    }
+    bg.fillStyle = '#cfad70'
+    for (const z of BRIDGES) bg.fillRect(w / 2 - 29, zPixel(z) - 9, 58, 18)
+    for (const [id, p] of props.entries()) {
+      if (p.type === 'keep' || field.economy.left[id] === 0) continue
+      bg.fillStyle = p.type === 'rock' ? '#696858' : '#305d3e'
+      if (p.type === 'mine') {
+        bg.save()
+        bg.translate(xPixel(p.x), zPixel(p.z))
+        bg.rotate(Math.PI / 4)
+        bg.fillStyle = '#ffda54'
+        bg.strokeStyle = '#61431d'
+        bg.lineWidth = 2
+        bg.fillRect(-7, -7, 14, 14)
+        bg.strokeRect(-7, -7, 14, 14)
+        bg.restore()
+      } else {
+        bg.beginPath()
+        bg.arc(xPixel(p.x), zPixel(p.z), p.radius * unit * 1.24, 0, 2 * Math.PI)
+        bg.fill()
+      }
+    }
   }
   function aim(event: PointerEvent) {
     const rect = canvas.getBoundingClientRect()
@@ -45,13 +65,23 @@ export function minimap(canvas: HTMLCanvasElement, field: Battlefield, signal: A
     if (canvas.hasPointerCapture(event.pointerId)) aim(event)
   }, { signal })
   return () => {
+    refreshTerrain()
     ctx.drawImage(terrain, 0, 0)
+    for (const b of field.economy.buildings) {
+      const r = radius(b) * unit * 0.85
+      const x = xPixel(b.x), z = zPixel(b.z)
+      ctx.fillStyle = b.side ? '#c4393a' : '#2465cc'
+      ctx.strokeStyle = complete(b) ? '#fff2b5' : '#feaa45'
+      ctx.lineWidth = 2
+      ctx.fillRect(x-r, z-r, 2*r, 2*r)
+      ctx.strokeRect(x-r, z-r, 2*r, 2*r)
+    }
     for (const p of field.positions) {
       ctx.fillStyle = p.side ? '#ff4147' : '#399bff'
       ctx.strokeStyle = field.selection.has(p.id) ? '#fff9ac' : '#251c1a'
       ctx.lineWidth = 1.8
       ctx.beginPath()
-      ctx.arc(xPixel(p.x), zPixel(p.z), 5, 0, 2 * Math.PI)
+      ctx.arc(xPixel(p.x), zPixel(p.z), field.live[p.id]?.role === 'worker' ? 3.6 : 5, 0, 2 * Math.PI)
       ctx.fill()
       ctx.stroke()
     }

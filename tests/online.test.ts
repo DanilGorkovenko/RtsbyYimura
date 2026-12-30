@@ -119,3 +119,27 @@ test('HTTPS entry point checks type, size and origin, serves no secrets', async 
   assert.ok(!json.includes(red.key) && !json.includes(red.instance))
   assert.equal(JSON.parse(json).phase, 'waiting')
 })
+
+test('two players build and gather independently, with one charge across retries and reconnect', async t => {
+  const { send, advance } = await setup(t)
+  await send(red, { type: 'join' })
+  const build = { type: 'build', kind: 'house', ids: [12, 13, 14], target: { x: -12, z: -7 }, seq: 1 }
+  const gather = { type: 'gather', resource: 'gold', ids: [15, 16, 17], seq: 1 }
+  const accepted = await Promise.all([send(blue, build), send(red, gather)])
+  for (const response of accepted) assert.equal(ok(response).error, undefined)
+  assert.ok(ok(await send(red, { type: 'cancel', building: 2, seq: 2 })).error)
+  const retry = ok(await send(blue, build))
+  assert.equal(retry.checkpoint!.economy.stocks[0].gold, 260)
+  assert.equal(retry.checkpoint!.economy.buildings.length, 3)
+  advance(8200)
+  const reconnect = { ...red, instance: '2'.repeat(32) }
+  const back = ok(await send(reconnect, { type: 'join', resume: true }))
+  const host = ok(await send(blue, sync))
+  assert.equal(back.side, 1)
+  assert.equal(back.phase, 'playing')
+  assert.deepEqual(JSON.parse(JSON.stringify(back.checkpoint)), JSON.parse(JSON.stringify(host.checkpoint)))
+  const economy = host.checkpoint!.economy
+  assert.deepEqual(economy.stocks[0], { gold: 260, wood: 145 })
+  assert.ok(economy.stocks[1].gold > 320)
+  assert.equal(economy.buildings[2].hp, 350)
+})

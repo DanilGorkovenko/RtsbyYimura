@@ -72,12 +72,12 @@ function terrain(random: () => number) {
   return mesh
 }
 
-function buildKeep(model: Shapes, x: number, z: number) {
-  const flag = banners[x < 0 ? 0 : 1]
+export function buildKeep(model: Shapes, x: number, z: number, side = x < 0 ? 0 : 1) {
+  const flag = banners[side]
   const wall = '#edcf98'
   const gray = '#938d8b'
   const slate = '#555062'
-  model.at(x, 0.12, z, x < 0 ? 0.82 : -0.82)
+  model.at(x, 0.12, z, side === 0 ? 0.82 : -0.82)
   model.pillar([0, 0.1, 0], 3, 3.45, 0.6, slate, 10)
   model.pillar([0, 0.45, 0], 2.98, 3.1, 0.28, gray, 10)
   model.box([0, 1.86, 0], [3.6, 2.7, 3.1], wall)
@@ -142,7 +142,7 @@ function buildBridge(model: Shapes, center: number, random: () => number) {
   }
 }
 
-function forest(random: () => number) {
+function forest(random: () => number, removed: Set<number>) {
   const trees = new Shapes()
   const colors = ['#165b4c', '#1f704b', '#398345', '#458d46', '#6caa45']
   const leaves = ['#e68b24', '#f4b333', '#92b62f', '#b5ca3f']
@@ -169,10 +169,13 @@ function forest(random: () => number) {
       }
     }
   }
-  for (const p of props) {
+  for (const [id, p] of props.entries()) {
+    if (p.type === 'mine') continue
+    trees.hidden = removed.has(id)
     if (p.type === 'keep') buildKeep(trees, p.x, p.z)
     else tree(p.x, p.z, p.type, p.radius)
   }
+  trees.hidden = false
   for (let i = 0; i < 710; i++) {
     const x = random() * 76 - 38
     const z = random() * 50 - 25
@@ -248,6 +251,13 @@ function water(random: () => number, scene: T.Scene, dynamic: T.Scene) {
 
 export function landscape(scene: T.Scene, dynamic: T.Scene) {
   const random = randomSource(1103)
-  scene.add(terrain(random), forest(random), meadow(random))
+  scene.add(terrain(random), meadow(random))
+  scene.add(woodland(new Set()))
   return water(random, scene, dynamic)
+}
+
+export function woodland(removed: Set<number>) {
+  const mesh = forest(randomSource(1717), removed)
+  mesh.name = 'woodland'
+  return mesh
 }

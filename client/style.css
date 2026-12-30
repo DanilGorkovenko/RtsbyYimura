@@ -1,6 +1,7 @@
 @import '@fontsource/cormorant-garamond/cyrillic-700.css';
 @import '@fontsource-variable/manrope';
 @import './match.css';
+@import './economy.css';
 
 :root {
   font-family: 'Manrope Variable', Arial, sans-serif;

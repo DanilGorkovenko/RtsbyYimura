@@ -72,21 +72,21 @@ test('players in two Chromium processes can meet at the bridge and reconnect', {
   }
   await a.keyboard.press('Escape')
   assert.equal(await a.locator('#count').innerText(), '0 / 6')
-  await a.mouse.move(276, 185)
+  await a.mouse.move(512, 237)
   await a.mouse.down()
-  await a.mouse.move(510, 455, { steps: 3 })
+  await a.mouse.move(671, 455, { steps: 3 })
   await a.mouse.up()
   assert.equal(await a.locator('#count').innerText(), '6 / 6')
   await b.tap('#cards button:nth-child(2)')
   assert.equal(await b.locator('#count').innerText(), '1 / 6')
   await b.tap('#all')
-  await Promise.all([a.mouse.click(633, 330, { button: 'right' }), b.touchscreen.tap(382, 287)])
+  await Promise.all([a.mouse.click(874, 429, { button: 'right' }), b.touchscreen.tap(280, 181)])
   await until(() => host.moves.length > 0 && guest.moves.length > 0, 'both clients must send orders')
   assert.deepEqual(host.moves[0].sort((a, b) => a - b), [0, 1, 2, 3, 4, 5])
   assert.deepEqual(guest.moves[0].sort((a, b) => a - b), [6, 7, 8, 9, 10, 11])
   await until(() => {
     for (const [tick, units] of host.frames) {
-      if (units.every(u => Math.abs(u.x) < 6) && guest.frames.has(tick)) {
+      if (units.filter(u => u.role !== 'worker').every(u => Math.abs(u.x) < 6) && guest.frames.has(tick)) {
         assert.deepEqual(guest.frames.get(tick), units)
         return true
       }

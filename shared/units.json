@@ -1,5 +1,6 @@
 {
   "captain": { "name": "Капитан", "speed": 3.8, "scale": 1.13 },
   "guard": { "name": "Мечник", "speed": 3.8, "scale": 1 },
-  "archer": { "name": "Лучник", "speed": 4.1, "scale": 0.96 }
+  "archer": { "name": "Лучник", "speed": 4.1, "scale": 0.96 },
+  "worker": { "name": "Рабочий", "speed": 3.55, "scale": 0.9, "gold": 45, "seconds": 7 }
 }

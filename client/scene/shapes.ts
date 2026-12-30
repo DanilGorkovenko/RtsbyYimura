@@ -9,6 +9,7 @@ export type Vec = [number, number, number]
 type Tint = T.ColorRepresentation
 
 export class Shapes {
+  hidden = false
   private positions: number[] = []
   private colors: number[] = []
   private transform = new T.Matrix4()
@@ -21,6 +22,7 @@ export class Shapes {
   }
 
   private add(geometry: T.BufferGeometry, position: Vec, size: Vec, color: Tint, rotation: Vec) {
+    if (this.hidden) return
     this.matrix.makeRotationFromEuler(new T.Euler(...rotation))
       .scale(new T.Vector3(...size)).setPosition(...position).premultiply(this.transform)
     this.color.set(color)

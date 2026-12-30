@@ -9,6 +9,26 @@ const mail = '#7b879d'
 function body(role: Role, side: Side) {
   const m = new Shapes()
   const flag = banners[side]
+  if (role === 'worker') {
+    m.pillar([0, 1.04, 0], 0.5, 0.43, 0.91, flag.main)
+    m.box([0, 1.02, 0.36], [0.63, 0.76, 0.19], '#9a5532')
+    m.pillar([0, 0.78, 0], 0.49, 0.5, 0.14, leather)
+    m.box([0, 0.8, 0.49], [0.2, 0.13, 0.06], gold)
+    m.rock([0, 1.82, 0], [0.47, 0.52, 0.48], '#e8a36c')
+    m.rock([0, 1.6, 0.27], [0.43, 0.37, 0.33], '#6b3925')
+    m.pillar([0, 2.07, 0], 0.75, 0.77, 0.13, '#f5bb49', 10)
+    m.pillar([0, 2.24, 0], 0.35, 0.55, 0.37, '#e69c32', 10)
+    m.pillar([0, 2.16, 0], 0.52, 0.55, 0.12, flag.main, 10)
+    for (const sign of [-1, 1]) {
+      m.box([sign * 0.17, 1.88, 0.46], [0.09, 0.08, 0.09], shadow)
+      m.rock([sign * 0.47, 1.32, 0.01], [0.27, 0.3, 0.3], flag.main)
+      m.box([sign * 0.53, 1.1, 0.24], [0.29, 0.34, 0.58], '#e4ac78', [-0.31, 0, 0])
+    }
+    m.box([0.68, 1.26, 0.56], [0.1, 1.83, 0.12], leather, [0.11, 0, -0.28])
+    m.box([0.91, 2.03, 0.67], [0.93, 0.19, 0.25], iron, [0, 0, -0.28])
+    m.box([1.29, 1.89, 0.67], [0.32, 0.28, 0.27], steel, [0, 0, -0.27])
+    return m.mesh()
+  }
   const archer = role === 'archer'
   const leader = role === 'captain'
   const trim = leader ? gold : steel
@@ -101,7 +121,7 @@ export function portraits(renderer: T.WebGLRenderer, side: Side) {
   camera.lookAt(0, 1.67, 0)
   const results = {} as Record<Role, string>
   renderer.setSize(112, 112, false)
-  for (const role of ['captain', 'guard', 'archer'] as const) {
+  for (const role of ['captain', 'guard', 'archer', 'worker'] as const) {
     const model = makeSoldier(role, side)
     scene.add(model)
     renderer.render(scene, camera)

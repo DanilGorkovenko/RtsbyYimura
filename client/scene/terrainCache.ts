@@ -43,6 +43,8 @@ export class TerrainCache {
     scene.add(screen)
   }
 
+  invalidate() { this.cameraMatrix.identity() }
+
   update(renderer: T.WebGLRenderer, terrain: T.Scene, camera: T.Camera) {
     const { x, y } = renderer.getDrawingBufferSize(this.size)
     if (this.cameraMatrix.equals(camera.matrixWorld) && this.projection.equals(camera.projectionMatrix)

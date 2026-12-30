@@ -34,7 +34,7 @@ export function randomSource(seed: number) {
   }
 }
 
-export type Prop = Point & { radius: number; type: 'pine' | 'birch' | 'rock' | 'keep' }
+export type Prop = Point & { radius: number; type: 'pine' | 'birch' | 'rock' | 'keep' | 'mine' }
 
 function createProps() {
   const props: Prop[] = []
@@ -43,6 +43,8 @@ function createProps() {
     props.push({ x, z, radius, type }, { x: -x, z: -z, radius, type })
   }
   pair('keep', BASE_X, 0, 3.15)
+  pair('mine', -19, -9, 1.65)
+  pair('mine', -7, 13.5, 1.65)
   // Rotational symmetry gives both armies the same paths to the crossings.
   for (const [cx, cz, spread, count] of [
     [7.7, -5.9, 2.3, 9], [9, 6.7, 2.35, 10], [16, -8.8, 3.2, 15],
@@ -61,9 +63,18 @@ function createProps() {
       const radius = type === 'rock' ? 0.56 + random() * 0.8 : 0.52 + random() * 0.38
       if (x - river(z) < WATER_WIDTH + radius + 0.7) continue
       if (x > 7.4 && x < 13.2 && Math.abs(z) < 5.8) continue
+      // Keep a clear building apron around each base and two expansion sites.
+      const mirroredZ = x < 0 ? z : -z
+      if (x > 11.7 && x < 22.5 && mirroredZ > -10 && mirroredZ < 10.5) continue
+      if (x > 6.2 && x < 16 && mirroredZ > -10 && mirroredZ < -3.8) continue
+      if (x > 6 && x < 19 && mirroredZ > 9 && mirroredZ < 17.7) continue
+      if (x > 20 && x < 25 && Math.abs(z) < 5.3) continue
       if (props.some(p => Math.hypot(p.x - x, p.z - z) < (p.radius + radius) * 0.93)) continue
       pair(type, x, z, radius)
     }
+  }
+  for (const [x, z] of [[-14, 7.6], [-15.6, 7.3], [-12.5, 7.1], [-12, 8.8], [-16.8, 8.5], [-10.5, 8.5]]) {
+    if (props.every(p => distance(p, {x,z}) > p.radius + 0.85)) pair('pine', x, z, 0.77)
   }
   return props
 }
@@ -78,6 +89,11 @@ export function startingUnits(): Soldier[] {
     rows.forEach((row, rank) => row.forEach((role, file) => {
       army.push({ id: army.length, side, role, x: sign * (9 + 2.6 * rank), z: (file - 1) * 2.95 })
     }))
+  }
+  for (const side of [0, 1] as Side[]) {
+    for (const z of [-2.2, 0, 2.2]) {
+      army.push({ id: army.length, side, role: 'worker', x: side ? 13.7 : -13.7, z })
+    }
   }
   return army
 }

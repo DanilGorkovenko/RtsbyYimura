@@ -1,0 +1,120 @@
+.minor-actions { display: flex; justify-content: space-between; gap: 8px }
+#actions .minor-actions .text-btn { gap: 7px; padding-inline: 0; font-size: clamp(12px, 1.02em, 18px) }
+#actions .minor-actions .lucide { width: 1.25em }
+#indicators { inset: 0; width: 100%; height: 100%; pointer-events: none }
+#resources {
+  top: -5px; left: 50%; transform: translateX(-50%); display: flex;
+  padding: 15px 6px 10px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+#resources > div { display: flex; align-items: center; padding: 0 15px; gap: 8px }
+#resources > div + div { border-left: 1px solid #f7d6993d }
+#resources .lucide { width: 23px; height: 23px; color: #ffd370 }
+#resources > div:nth-child(2) .lucide { color: #efa171 }
+#resources > div:nth-child(3) .lucide { color: #b3d997 }
+#resources > div:nth-child(4) .lucide { color: #9acfff }
+#resources span { display: block; font-size: 10px; font-weight: 650; color: #cfccbd; letter-spacing: .05em }
+#resources strong { font-size: 16px; line-height: 1.2; font-weight: 800 }
+#map-name { display: block; text-align: center; font: 700 18px/1.2 var(--title); padding-top: 4px }
+#hint-text { white-space: pre-line }
+#match[data-phase=waiting] :is(#command,.hint) { display: none }
+#command { width: min(436px, 96vw); padding: 9px 12px 12px }
+#tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; margin-bottom: 8px; gap: 4px }
+#tabs button {
+  font-size: 13px; font-weight: 750; color: #cfccd0; height: 31px;
+  gap: 6px; border-bottom: 1px solid #f7d69944; border-radius: 2px 2px 0 0;
+}
+#tabs .lucide { color: var(--gold); width: 17px; height: 17px }
+#tabs button[aria-pressed=true] {
+  background: linear-gradient(#f9bf5112,#edac4038); color: #ffe099; border-color: #fec973;
+}
+#tabs button:hover { background-color: #ffffff0d }
+#roster { display: flex; align-items: center; gap: 6px }
+#cards {
+  min-width: 0; overflow-x: auto; scrollbar-color: #c9a76c #192b3e;
+  scrollbar-width: thin; touch-action: pan-x; padding: 1px;
+}
+#cards button { position: relative; flex: 0 0 auto; width: clamp(46px, 4vw, 60px) }
+#cards .assignment {
+  position: absolute; right: 0; bottom: 0; display: grid; place-items: center;
+  width: 41%; height: 41%; border-radius: 4px 0 0; background: #05131df2; color: #b4e5ff;
+}
+#cards .assignment svg { width: 78%; height: 78%; stroke-width: 2.5 }
+#cards [data-job=gold] .assignment { color: #ffcf4a }
+#cards [data-job=wood] .assignment { color: #ffaa72 }
+#cards [data-job=repair] .assignment { color: #96edac }
+#construction small { font-size: 11px; color: #d6d9dc; font-weight: 550 }
+#plan-info { font-size: 12px; color: var(--gold) }
+#work-summary { flex: 1; text-align: center; font-size: 12px; color: #cddeec }
+#command .orders { flex-wrap: wrap }
+#command #building-actions button { flex: 1 0 auto; min-width: 78px }
+#command .orders button { font-weight: 700; padding: 1px 5px }
+#command :is(#construct,#hire,#place) { background: #d9a24d24; border-color: #edbe72a6 }
+#command #demolish { color: #ffb1a7 }
+#close-plans { color: var(--gold); padding: 0 5px }
+#plans { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px }
+#plans button {
+  flex-direction: column; gap: 2px; background: #31425766; border: 1px solid #e5c7894f;
+  font-size: 11.5px; padding-bottom: 5px; border-radius: 3px; min-width: 0;
+}
+#plans button:enabled:hover { border-color: #ffdd79; background-color: #88683a50 }
+#plans canvas { width: 100%; aspect-ratio: 1; margin: -3px 0 -9px; pointer-events: none }
+.cost { font-size: 11px; color: #99a8c0 }
+.cost b:first-child { color: #ffd370 }
+.cost b:last-child { color: #efa171 }
+#structure .gauge { background: #0b1420; height: 5px; margin-bottom: 5px }
+#hp-bar { background: linear-gradient(90deg,#5da774,#aee58b); height: 100% }
+#place-tip, #description { font-size: 12px; color: #d1dee9; margin: 8px 0 }
+#hp { color: #afe58e; font-variant-numeric: tabular-nums }
+#workers-count { color: var(--gold) }
+@media (max-width: 930px), (max-height: 540px) {
+  #resources > div { padding: 0 9px; gap: 5px }
+  #resources strong { font-size: 14px }
+  #resources .lucide { width: 19px; height: 19px }
+  #players { min-width: 0; padding: 8px 10px }
+  #players div { font-size: 11px; gap: 4px }
+  #command { width: min(380px, 96vw); padding: 7px 9px }
+  #command kbd, #map-name, .hint { display: none }
+  #cards button { width: 42px }
+  #plans button { font-size: 10.5px }
+  #tabs { margin-bottom: 5px }
+  #tabs button { font-size: 12px; height: 28px }
+  #map-frame { width: 138px }
+}
+@media (max-width: 740px), (max-height: 540px) {
+  #resources span { display: none }
+  #resources > div { padding: 0 7px }
+  #resources { padding: 14px 3px 9px }
+  #resources strong { font-size: 13px }
+  #map-frame { width: min(16vw, 118px) }
+  #tasks button { padding: 1px 2px }
+  #actions .minor-actions .text-btn { font-size: 11px; gap: 4px }
+}
+@media (max-width: 630px) {
+  #players, .tools { top: 49px }
+  #players { padding: 6px 10px }
+  #players .lucide { height: 14px; width: 14px }
+  #map-frame { width: 105px; bottom: 202px }
+  #match[data-phase=waiting] #map-frame, #match[data-phase=waiting] #players { display: none }
+  #invite { left: 50%; transform: translate(-50%,-50%); top: 55%; max-height: calc(100% - 100px) }
+  #command .orders button { padding-inline: 3px }
+}
+@media (max-width: 390px) {
+  #plans button, .cost { font-size: 9px }
+  #tabs button, #work-summary { font-size: 11px }
+  #cards button { width: 36px }
+  #tasks button .lucide { display: none }
+  #plans { gap: 2px }
+  #resources > div { padding: 0 4px }
+}
+@media (max-height: 490px) and (orientation: landscape) {
+  #actions .minor-actions .lucide { display: none }
+  #map-frame { bottom: var(--pad); width: 98px }
+  #command { left: auto; right: var(--pad); transform: none; width: 348px }
+  #tabs button { height: 24px }
+  #command .orders button { min-height: 25px }
+  #command .squad-top { display: flex }
+  #command #squad .squad-top { display: none }
+  #cards button { width: 32px }
+  #plans canvas { width: 76% }
+  #place-tip, #description { margin: 4px 0; font-size: 11px }
+}

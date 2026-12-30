@@ -1,3 +1,4 @@
+import type { Feature } from './settlement.ts'
 import * as T from 'three'
 import type { Point, Role, Side } from '../../shared/protocol.ts'
 import { banners } from './shapes.ts'
@@ -8,7 +9,7 @@ const pixelSize = 32
 
 // Orthographic CPU fallback for browsers without WebGL. Rasterize the original
 // vertex-coloured triangles once per map, then cache small frames for each pose.
-class Raster {
+export class Raster {
   readonly view = new T.Matrix4()
   readonly depth: Float32Array
   readonly width: number
@@ -101,8 +102,8 @@ type Actor = {
 
 export class SoftwareRenderer {
   private ctx: CanvasRenderingContext2D
-  private view: T.Matrix4
-  private terrain: HTMLCanvasElement
+  private view!: T.Matrix4
+  private terrain!: HTMLCanvasElement
   private pitch: number
   private yaw: number
   private frames = new Map<string, HTMLCanvasElement>()
@@ -111,6 +112,11 @@ export class SoftwareRenderer {
     this.ctx = canvas.getContext('2d', { alpha: false })!
     this.pitch = pitch
     this.yaw = yaw
+    this.refresh(terrain)
+  }
+
+  refresh(terrain: T.Scene) {
+    const { pitch, yaw } = this
     const shadow = new Raster(2048, 2048, Math.asin(sun.y), Math.atan2(sun.x, sun.z), 22, 1024, true)
     shadow.draw(terrain)
     const map = new Raster(84 * pixelSize, 60 * pixelSize, pitch, yaw, pixelSize)
@@ -121,7 +127,7 @@ export class SoftwareRenderer {
 
   portraits(side: Side) {
     const results = {} as Record<Role, string>
-    for (const role of ['captain', 'guard', 'archer'] as const) {
+    for (const role of ['captain', 'guard', 'archer', 'worker'] as const) {
       const image = new Raster(112, 112, 0.21, -0.3, 56, 147)
       image.draw(makeSoldier(role, side))
       const icon = image.canvas()
@@ -138,7 +144,8 @@ export class SoftwareRenderer {
     const { model, soldier } = actor
     const heading = Math.round(model.rotation.y / Math.PI * 8)
     const stride = Math.round(Math.sin(actor.stride) * actor.speed * 2)
-    const key = [soldier.role, soldier.side, (heading % 16 + 16) % 16, stride].join('.')
+    const swing = soldier.role === 'worker' ? Math.round(model.children[0].rotation.x * 6) : 0
+    const key = [soldier.role, soldier.side, (heading % 16 + 16) % 16, stride, swing].join('.')
     let frame = this.frames.get(key)
     if (!frame) {
       const pose = model.clone()
@@ -152,7 +159,7 @@ export class SoftwareRenderer {
     return frame
   }
 
-  draw(center: Point, rx: number, actors: Actor[], marker: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>) {
+  draw(center: Point, rx: number, actors: Actor[], features: Feature[], marker: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>) {
     const ctx = this.ctx
     const { width, height } = ctx.canvas
     const scale = width / (2 * rx)
@@ -165,6 +172,15 @@ export class SoftwareRenderer {
     const oval = (x: number, y: number, radius: number) => {
       ctx.beginPath()
       ctx.ellipse(x, y, radius * scale, Math.sin(this.pitch) * radius * scale, 0, 0, Math.PI * 2)
+    }
+    for (const f of features) {
+      const p = f.mesh.position.clone().applyMatrix4(this.view)
+      const x = left + p.x * ratio, y = top + p.y * ratio
+      const size = f.width * scale
+      oval(x + scale * 0.24, y, f.width * 0.315)
+      ctx.fillStyle = '#32273759'
+      ctx.fill()
+      ctx.drawImage(f.image, x - size / 2, y - size * 222 / 320, size, size)
     }
     const units = actors.map(a => ({ a, pos: a.group.position.clone().applyMatrix4(this.view) }))
     units.sort((a, b) => a.pos.z - b.pos.z)

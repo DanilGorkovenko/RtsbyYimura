@@ -1,12 +1,33 @@
-import type { Action } from '../shared/protocol.ts'
+import { createElement, Coins, Logs, Hammer, Wrench } from 'lucide'
+import type { Action, Position, Side } from '../shared/protocol.ts'
+import { distance } from '../shared/map.ts'
+import { byNode, complete, placement, plans, snapped, supply, ticks, type Kind, type Resource, type Structure } from '../shared/economy.ts'
 import type { Battlefield } from './scene/battlefield.ts'
+import { picture } from './scene/settlement.ts'
+import { buildingAt, indicators, resourceAt, type Cursor as Pixel, type Preview } from './economyView.ts'
 import { minimap } from './minimap.ts'
 import stats from '../shared/units.json'
 
-type Pixel = { x: number; y: number }
 const byId = (id: string) => document.getElementById(id)!
+const button = (id: string) => byId(id) as HTMLButtonElement
+const text = (id: string, value: string | number) => {
+  const el = byId(id)
+  if (el.textContent !== String(value)) el.textContent = String(value)
+}
 
-export function controls(field: Battlefield, ownSide: number, issue: (a: Action) => void, signal: AbortSignal) {
+const jobs = {
+  gold: { icon: Coins, text: 'Добыча золота' },
+  wood: { icon: Logs, text: 'Рубка леса' },
+  build: { icon: Hammer, text: 'Стройка' },
+  repair: { icon: Wrench, text: 'Ремонт' }
+}
+
+function jobOf(u: Position) {
+  if (u.job?.task !== 'gather') return u.job?.task
+  return u.cargo?.type ?? byNode.get(u.job.id)?.type
+}
+
+export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) => void, signal: AbortSignal, toast: (s: string) => void) {
   const canvas = field.canvas
   const box = byId('selection')
   const cards = byId('cards')
@@ -16,60 +37,319 @@ export function controls(field: Battlefield, ownSide: number, issue: (a: Action)
   let down: Pixel | undefined
   let cursor: Pixel | undefined
   let dragging = false
+  let building: number | undefined
+  let plansOpen = false
+  let preview: Preview | undefined
+  let touchPlace = false
+  let cardKey = ''
+  let workerMode = false
   const selected = field.selection
-  const team = field.positions.filter(p => p.side === ownSide)
+  const team = () => field.live.filter(p => p.side === ownSide)
+  const workers = () => team().filter(p => p.role === 'worker')
+  const chosen = () => workers().filter(p => selected.has(p.id))
   const drawMap = minimap(byId('minimap') as HTMLCanvasElement, field, signal)
+  const drawIndicators = indicators(field)
+  const click = (id: string, fn: () => void) => button(id).addEventListener('click', fn, { signal })
+  const show = (id: string, visible: boolean) => { byId(id).hidden = !visible }
 
-  function update() {
-    for (const button of cards.querySelectorAll('button')) {
-      button.setAttribute('aria-pressed', String(selected.has(Number(button.dataset.id))))
-    }
-    const first = team.find(p => selected.has(p.id))
-    byId('squad-name').textContent = selected.size === 1 && first ? stats[first.role].name : 'Ваш отряд'
-    byId('count').textContent = selected.size + ' / ' + team.length
-    byId('stop').toggleAttribute('disabled', !selected.size)
+  function clearModes() {
+    preview = undefined
+    building = undefined
+    plansOpen = touchPlace = false
+    canvas.style.cursor = 'default'
   }
 
   function select(id: number, add: boolean, sameRole = false) {
+    clearModes()
+    if (field.live[id]?.side !== ownSide) return
+    const role = field.live[id].role
+    workerMode = role === 'worker'
     if (!add) selected.clear()
     if (sameRole) {
-      const role = team.find(p => p.id === id)?.role
-      for (const p of team) if (p.role === role) selected.add(p.id)
+      for (const p of team()) if (p.role === role) selected.add(p.id)
     } else if (add && selected.has(id)) selected.delete(id)
     else selected.add(id)
     update()
   }
 
-  cards.replaceChildren()
-  for (const p of team) {
-    const b = document.createElement('button')
-    b.type = 'button'
-    b.dataset.id = String(p.id)
-    b.title = stats[p.role].name + ' · Shift для группы'
-    const img = document.createElement('img')
-    img.draggable = false
-    img.src = field.icons[p.role]
-    img.alt = stats[p.role].name
-    b.append(img)
-    b.addEventListener('click', e => select(p.id, e.shiftKey, e.detail === 2), { signal })
-    cards.append(b)
-  }
-  const all = () => { field.selectAll(); update() }
-  const stop = () => { if (selected.size) issue({ type: 'stop', ids: [...selected] }) }
-  const move = (x: number, y: number, queue: boolean) => {
-    if (selected.size) issue({ type: 'move', ids: [...selected], target: field.ground(x, y), queue })
+  function selectGroup(work: boolean) {
+    clearModes()
+    workerMode = work
+    selected.clear()
+    for (const p of team()) if ((p.role === 'worker') === work) selected.add(p.id)
+    update()
   }
 
-  byId('all').addEventListener('click', all, { signal })
-  byId('stop').addEventListener('click', stop, { signal })
-  byId('home').addEventListener('click', () => field.home(), { signal })
+  function chooseBuilding(b: Structure) {
+    clearModes()
+    building = b.id
+    selected.clear()
+    update()
+  }
+
+  function ownBuilding() {
+    return field.economy.buildings.find(b => b.id === building && b.side === ownSide)
+  }
+
+  function pickBuilders(b: Structure) {
+    const group = chosen()
+    if (group.length) return group.map(u => u.id)
+    const list = workers().sort((a, c) => Number(!!a.job) - Number(!!c.job) || distance(a, b) - distance(c, b))
+    return list.length ? [list[0].id] : []
+  }
+
+  function workOn(b: Structure) {
+    if (b.side !== ownSide) return toast('Это здание другого игрока.')
+    if (complete(b) && b.hp === plans[b.kind].hp) return toast('Ремонт не требуется.')
+    issue({ type: complete(b) ? 'repair' : 'resume', building: b.id, ids: pickBuilders(b) })
+  }
+
+  function gather(resource: Resource, node?: number) {
+    const ids = chosen().map(p => p.id)
+    if (!ids.length) return toast('Сначала выберите рабочих.')
+    issue({ type: 'gather', ids, resource, node })
+  }
+
+  function createCards(list: Position[]) {
+    const key = list.map(p => p.id).join(',')
+    if (key === cardKey) return
+    cardKey = key
+    cards.replaceChildren()
+    cards.scrollLeft = 0
+    for (const p of list) {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.dataset.id = String(p.id)
+      b.title = stats[p.role].name + ' · Shift для группы'
+      const img = document.createElement('img')
+      img.draggable = false
+      img.src = field.icons[p.role]
+      img.alt = stats[p.role].name
+      b.append(img)
+      b.addEventListener('click', e => select(p.id, e.shiftKey, e.detail === 2))
+      cards.append(b)
+    }
+  }
+
+  function showBuilding(b: Structure) {
+    const plan = plans[b.kind]
+    const done = complete(b)
+    const percent = Math.floor(100 * b.built / ticks(b.kind))
+    const active = workers().filter(u => u.job?.id === b.id && u.job.task !== 'gather').length
+    const repair = done && b.hp < plan.hp
+    const keep = done && b.kind === 'keep'
+    const market = done && b.kind === 'market'
+    text('structure-name', plan.name + (done ? '' : ' · ' + percent + '%'))
+    text('hp', b.hp + ' / ' + plan.hp)
+    byId('hp-bar').style.width = b.hp / plan.hp * 100 + '%'
+    let label = plan.info
+    if (!done) label = active ? 'Рабочих на стройке · ' + active : 'Стройка приостановлена. Назначьте рабочего.'
+    if (repair) label = (active ? 'Ремонт идёт' : 'Требуется ремонт') + ' · Нужно древесины — ' + Math.ceil((plan.hp - b.hp) / 20)
+    if (b.queue) {
+      const food = supply(field.economy, field.live, ownSide)
+      label = food.used >= food.limit ? 'Наём приостановлен. Постройте дом.' :
+        'Наём · ' + b.queue + ' из 5  /  Следующий через ' + Math.ceil(stats.worker.seconds - b.training / 20) + ' с'
+    }
+    text('description', label)
+    show('hire', keep)
+    show('untrain', keep && b.queue > 0)
+    show('repair', repair)
+    show('resume', !done && !active)
+    show('refund', !done)
+    show('sell-gold', market)
+    show('sell-wood', market)
+    show('demolish', done && b.id >= 2)
+    button('repair').disabled = active > 0
+    button('demolish').disabled = b.queue > 0
+    button('hire').title = 'Рабочий · 45 золота · 7 с · 1 место'
+    button('refund').title = 'Вернётся ' + Math.floor(plan.gold * 0.75) + ' золота и ' + Math.floor(plan.wood * 0.75) + ' древесины'
+  }
+
+  function update() {
+    const eco = field.economy
+    const stock = eco.stocks[ownSide]
+    const food = supply(eco, field.live, ownSide)
+    text('gold', stock.gold)
+    text('wood', stock.wood)
+    text('upkeep', food.rate + '%')
+    text('food', food.used + (food.pending ? '+' + food.pending : '') + ' / ' + food.limit)
+    const b = ownBuilding()
+    if (!b && building !== undefined) { selectGroup(true); return }
+    const people = chosen()
+    if (selected.size) workerMode = people.length > 0
+    if ((plansOpen || preview) && !people.length) clearModes()
+    const mixed = people.length > 0 && people.length < selected.size
+    const mode = b ? 'structure' : plansOpen ? 'construction' : preview ? 'blueprint' : 'squad'
+    for (const id of ['structure', 'construction', 'blueprint', 'squad']) show(id, mode === id)
+    for (const id of ['base', 'workers', 'all']) {
+      const active = id === 'base' ? b?.kind === 'keep' : !b && (id === 'workers') === workerMode
+      button(id).setAttribute('aria-pressed', String(active))
+    }
+    byId('command').dataset.mode = mode
+    const hint = preview ? 'ЛКМ · Поставить\nПКМ · Отменить' : workerMode && !b ?
+      'ПКМ · Добывать\nB · Постройки' : 'ЛКМ · Выбор\nПКМ · Приказ'
+    text('hint-text', hint)
+    if (b) return showBuilding(b)
+    if (plansOpen) {
+      for (const el of byId('plans').querySelectorAll('button')) {
+        const spec = plans[el.dataset.kind as Kind]
+        el.disabled = stock.wood < spec.wood || stock.gold < spec.gold
+      }
+      return
+    }
+    if (preview) {
+      const spec = plans[preview.kind]
+      text('build-name', spec.name + ' · ' + spec.seconds + ' с')
+      text('workers-count', 'Рабочих · ' + people.length)
+      text('plan-info', spec.info)
+      const reason = preview.point && placement(eco, field.live, ownSide, preview.kind, preview.point)
+      text('place-tip', reason || (touchPlace && preview.point ? 'Подтвердите выбранное место' : 'Выберите свободное место на карте'))
+      show('place', touchPlace && !!preview.point)
+      button('place').disabled = !!reason
+      return
+    }
+    const list = team().filter(p => mixed || (p.role === 'worker') === workerMode)
+    createCards(list)
+    for (const btn of cards.querySelectorAll('button')) {
+      const id = Number(btn.dataset.id)
+      btn.setAttribute('aria-pressed', String(selected.has(id)))
+      const u = field.live[id]
+      const job = jobOf(u)
+      if (job !== btn.dataset.job) {
+        btn.querySelector('.assignment')?.remove()
+        if (job) {
+          const badge = document.createElement('span')
+          badge.className = 'assignment'
+          badge.append(createElement(jobs[job].icon))
+          btn.append(badge)
+          btn.dataset.job = job
+        } else delete btn.dataset.job
+      }
+      const work = u.cargo ? 'Несёт ' + u.cargo.count + (u.cargo.type === 'wood' ? ' древесины' : ' золота') : job && jobs[job].text
+      btn.title = stats[u.role].name + (work ? ' · ' + work : ' · Shift для группы')
+    }
+    const first = list.find(p => selected.has(p.id))
+    text('squad-name', selected.size === 1 && first ? stats[first.role].name : mixed ? 'Группа' : workerMode ? 'Рабочие' : 'Ваш отряд')
+    text('count', selected.size + ' / ' + list.length)
+    button('stop').disabled = !selected.size
+    show('tasks', workerMode)
+    show('work-summary', workerMode && list.length <= 4)
+    if (workerMode) {
+      text('home-label', 'К рабочим')
+      const idle = workers().filter(p => !p.job && !p.moving).length
+      const single = people.length === 1 && people[0]
+      const job = single && jobOf(single)
+      text('work-summary', single && single.cargo ? 'Доставка · ' + single.cargo.count :
+        job ? jobs[job].text : 'Свободно · ' + idle)
+      for (const id of ['dig', 'chop', 'construct', 'fix']) button(id).disabled = !people.length
+    } else text('home-label', 'К отряду')
+  }
+
+  const catalog = byId('plans')
+  catalog.replaceChildren()
+  for (const kind of Object.keys(plans) as Kind[]) {
+    const spec = plans[kind]
+    const entry = document.createElement('button')
+    entry.type = 'button'
+    entry.dataset.kind = kind
+    entry.title = spec.info + ' ' + spec.gold + ' золота · ' + spec.wood + ' древесины · ' + spec.seconds + ' с'
+    const img = picture(kind, ownSide)
+    const name = document.createElement('span')
+    name.textContent = spec.name
+    const price = document.createElement('span')
+    price.className = 'cost'
+    price.innerHTML = '<b>' + spec.gold + '</b> / <b>' + spec.wood + '</b>'
+    entry.append(img, name, price)
+    catalog.append(entry)
+    entry.onclick = () => {
+      plansOpen = false
+      preview = { kind }
+      canvas.style.cursor = 'crosshair'
+      update()
+    }
+  }
+
+  function openPlans() {
+    if (!chosen().length) selectGroup(true)
+    clearModes()
+    plansOpen = true
+    update()
+  }
+  function place() {
+    if (!preview?.point) return
+    const { kind, point } = preview
+    const error = placement(field.economy, field.live, ownSide, kind, point)
+    if (error) return toast(error)
+    issue({ type: 'build', kind, target: point, ids: chosen().map(u => u.id) })
+    clearModes()
+    update()
+  }
+  function stop() {
+    if (selected.size) issue({ type: 'stop', ids: [...selected] })
+  }
+  function openBase() {
+    const b = field.economy.buildings[ownSide]
+    chooseBuilding(b)
+    field.focus({ x: b.x, z: b.z })
+  }
+  click('all', () => selectGroup(false))
+  click('workers', () => selectGroup(true))
+  click('base', openBase)
+  click('stop', stop)
+  click('home', () => field.home())
+  click('dig', () => gather('gold'))
+  click('chop', () => gather('wood'))
+  click('construct', openPlans)
+  click('close-plans', () => { clearModes(); update() })
+  click('cancel-place', openPlans)
+  click('place', place)
+  click('fix', () => {
+    const target = field.economy.buildings.filter(b => b.side === ownSide && complete(b) && b.hp < plans[b.kind].hp)
+      .sort((a, b) => distance(a, chosen()[0]) - distance(b, chosen()[0]))[0]
+    if (target) workOn(target)
+    else toast('Все здания в порядке.')
+  })
+  for (const id of ['repair', 'resume']) click(id, () => { const b = ownBuilding(); if (b) workOn(b) })
+  click('hire', () => issue({ type: 'train', building: building! }))
+  click('untrain', () => issue({ type: 'untrain', building: building! }))
+  click('refund', () => issue({ type: 'cancel', building: building! }))
+  click('sell-gold', () => issue({ type: 'trade', building: building!, sell: 'gold' }))
+  click('sell-wood', () => issue({ type: 'trade', building: building!, sell: 'wood' }))
+  const confirm = byId('demolish-dialog') as HTMLDialogElement
+  click('demolish', () => confirm.showModal())
+  click('confirm-demolish', () => { confirm.close(); if (building !== undefined) issue({ type: 'demolish', building }) })
+
+  function interaction(x: number, y: number, queue: boolean, right: boolean, touch: boolean) {
+    if (preview) {
+      if (right) { clearModes(); update(); return }
+      preview.point = snapped(field.ground(x, y))
+      touchPlace = touch
+      if (touch) update()
+      else place()
+      return
+    }
+    const unit = field.pick(x, y)
+    if (!right && unit) return select(unit.id, queue)
+    const b = buildingAt(field, { x, y })
+    if (b && b.side === ownSide) {
+      if (right && chosen().length) return workOn(b)
+      if (!right) return chooseBuilding(b)
+    }
+    if (chosen().length) {
+      const n = resourceAt(field, { x, y })
+      if (n) return gather(n.type, n.id)
+    }
+    if ((right || touch) && selected.size) {
+      issue({ type: 'move', ids: [...selected], target: field.ground(x, y), queue })
+    } else if (!right && !queue) { clearModes(); selected.clear(); update() }
+  }
   canvas.addEventListener('contextmenu', e => e.preventDefault(), { signal })
   canvas.addEventListener('wheel', e => {
     e.preventDefault()
     field.scale(Math.exp(-Math.sign(e.deltaY) * 0.13), e.clientX, e.clientY)
   }, { passive: false, signal })
   canvas.addEventListener('pointerdown', e => {
-    if (e.button === 2) return move(e.clientX, e.clientY, e.shiftKey)
+    if (e.button === 2) return interaction(e.clientX, e.clientY, e.shiftKey, true, false)
     if (e.button !== 0) return
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -80,7 +360,9 @@ export function controls(field: Battlefield, ownSide: number, issue: (a: Action)
     const { clientX: x, clientY: y } = e
     if (e.pointerType === 'mouse') {
       cursor = { x, y }
-      canvas.style.cursor = field.pick(x, y) ? 'pointer' : 'default'
+      if (preview) { preview.point = snapped(field.ground(x, y)); touchPlace = false }
+      canvas.style.cursor = preview ? 'crosshair' : field.pick(x, y) || buildingAt(field, cursor) ||
+        (workerMode && resourceAt(field, cursor)) ? 'pointer' : 'default'
     }
     const last = pointers.get(e.pointerId)
     if (!last) return
@@ -92,7 +374,7 @@ export function controls(field: Battlefield, ownSide: number, issue: (a: Action)
         (x + other.x) / 2, (y + other.y) / 2)
       return
     }
-    if (!down) return
+    if (!down || preview && e.pointerType === 'mouse') return
     if (Math.hypot(x - down.x, y - down.y) > 5) dragging = true
     if (!dragging) return
     if (e.pointerType === 'touch') {
@@ -109,12 +391,9 @@ export function controls(field: Battlefield, ownSide: number, issue: (a: Action)
     if (!pointers.delete(e.pointerId) || !down) return
     const { clientX: x, clientY: y } = e
     if (dragging) {
-      if (e.pointerType !== 'touch') field.box(down.x, down.y, x, y, e.shiftKey)
+      if (e.pointerType !== 'touch') { clearModes(); field.box(down.x, down.y, x, y, e.shiftKey) }
     } else {
-      const unit = field.pick(x, y)
-      if (unit) select(unit.id, e.shiftKey)
-      else if (e.pointerType === 'touch') move(x, y, false)
-      else if (!e.shiftKey) selected.clear()
+      interaction(x, y, e.shiftKey, false, e.pointerType === 'touch')
     }
     down = undefined
     box.hidden = true
@@ -124,7 +403,10 @@ export function controls(field: Battlefield, ownSide: number, issue: (a: Action)
     const unit = field.pick(e.clientX, e.clientY)
     if (unit) select(unit.id, e.shiftKey, true)
   }, { signal })
-  canvas.addEventListener('pointerleave', () => { cursor = undefined }, { signal })
+  canvas.addEventListener('pointerleave', () => {
+    cursor = undefined
+    if (preview && !touchPlace) preview.point = undefined
+  }, { signal })
   function reset() {
     keys.clear()
     pointers.clear()
@@ -140,8 +422,9 @@ export function controls(field: Battlefield, ownSide: number, issue: (a: Action)
       e.preventDefault()
       if (e.ctrlKey) groups.set(e.code, [...selected])
       else if (groups.has(e.code)) {
+        clearModes()
         selected.clear()
-        for (const id of groups.get(e.code)!) selected.add(id)
+        for (const id of groups.get(e.code)!) if (field.live[id]?.side === ownSide) selected.add(id)
         update()
       }
       return
@@ -149,9 +432,12 @@ export function controls(field: Battlefield, ownSide: number, issue: (a: Action)
     if (e.ctrlKey || e.metaKey || e.altKey) return
     keys.add(e.code)
     if (e.code === 'Space') { e.preventDefault(); field.home() }
-    if (e.code === 'KeyQ') all()
+    if (e.code === 'KeyQ') selectGroup(false)
+    if (e.code === 'KeyE') selectGroup(true)
+    if (e.code === 'KeyH') openBase()
+    if (e.code === 'KeyB') openPlans()
     if (e.code === 'KeyX' && !e.repeat) stop()
-    if (e.code === 'Escape') { selected.clear(); update() }
+    if (e.code === 'Escape') { if (!preview && !plansOpen) selected.clear(); clearModes(); update() }
   }, { signal })
   window.addEventListener('keyup', e => keys.delete(e.code), { signal })
   signal.addEventListener('abort', reset)
@@ -162,9 +448,12 @@ export function controls(field: Battlefield, ownSide: number, issue: (a: Action)
     const dt = Math.min(75, now - previous)
     previous = now
     if (now > nextMap) {
+      update()
       drawMap()
       nextMap = now + 75
     }
+    if (preview && cursor && !touchPlace) preview.point = snapped(field.ground(cursor.x, cursor.y))
+    drawIndicators(now, cursor, building, preview)
     if (document.querySelector('dialog[open]') || !document.hasFocus()) return
     const isDown = (key: string, arrow: string) => Number(keys.has('Key' + key) || keys.has('Arrow' + arrow))
     const edge = (value: number, size: number) => value < 12 ? -1 : value > size - 12 ? 1 : 0

@@ -1,8 +1,10 @@
+import { initialEconomy, type Economy } from '../../shared/economy.ts'
+import { Settlement } from './settlement.ts'
 import * as T from 'three'
 import { clamp, HALF_DEPTH, HALF_WIDTH } from '../../shared/map.ts'
 import { type Point, type Position, type Side, type Soldier } from '../../shared/protocol.ts'
 import stats from '../../shared/units.json'
-import { landscape, groundY } from './landscape.ts'
+import { landscape, groundY, woodland } from './landscape.ts'
 import { makeSoldier, portraits } from './soldier.ts'
 import { banners } from './shapes.ts'
 import { SoftwareRenderer } from './software.ts'
@@ -38,6 +40,11 @@ function addActor(scene: T.Scene, soldier: Soldier, local: Side) {
 }
 
 export class Battlefield {
+  economy = initialEconomy()
+  live: Position[] = []
+  private settlement = new Settlement()
+  private cleared = ''
+  readonly side: Side
   private renderer?: T.WebGLRenderer
   private software?: SoftwareRenderer
   private scene = new T.Scene()
@@ -64,6 +71,7 @@ export class Battlefield {
 
   constructor(canvas: HTMLCanvasElement, roster: Soldier[], side: Side) {
     this.canvas = canvas
+    this.side = side
     this.terrain.background = new T.Color('#99c8b9')
     const sky = new T.HemisphereLight('#fffbef', '#b0b6cd', 1.6)
     this.terrain.add(sky)
@@ -95,8 +103,13 @@ export class Battlefield {
     this.actors = roster.map(unit => addActor(this.scene, unit, side))
     this.marker.rotation.x = -Math.PI / 2
     this.scene.add(this.marker)
-    const startX = canvas.clientWidth < canvas.clientHeight ? 10 : 4
+    this.live = roster.map(u => ({ ...u, moving: false }))
+    this.settlement.update(this.scene, this.economy, !!this.software)
+    // The red mine is below its keep. Leave it clear of the command deck.
+    const tall = canvas.clientWidth < canvas.clientHeight
+    const startX = tall ? 14 : side ? 8 : 11
     this.center.x = side ? startX : -startX
+    this.center.z = side ? 3.5 : -1.2
     this.resize()
     this.selectAll()
   }
@@ -184,6 +197,13 @@ export class Battlefield {
     return this.actors.map(u => ({ ...u.soldier, x: u.group.position.x, z: u.group.position.z }))
   }
 
+  get pixels() { return this.view.width / (2 * this.camera.right) }
+
+  project(p: Point, up = 0) {
+    this.temp.set(p.x, groundY(p.x, p.z) + up, p.z).project(this.camera)
+    return { x: (1 + this.temp.x) * this.view.width / 2, y: (1 - this.temp.y) * this.view.height / 2 }
+  }
+
   private projected(actor: typeof this.actors[number]) {
     this.temp.copy(actor.group.position)
     this.temp.y += 1.24
@@ -217,7 +237,7 @@ export class Battlefield {
   }
 
   selectAll() {
-    for (const actor of this.actors) if (actor.own) this.selection.add(actor.soldier.id)
+    for (const actor of this.actors) if (actor.own && actor.soldier.role !== 'worker') this.selection.add(actor.soldier.id)
   }
 
   mark(point: Point) {
@@ -225,12 +245,34 @@ export class Battlefield {
     this.markerTime = performance.now()
   }
 
-  sync(units: Position[], immediate = false) {
+  sync(units: Position[], economy: Economy, immediate = false) {
+    this.economy = economy
+    this.live = units
+    this.settlement.update(this.scene, economy, !!this.software)
+    const removed = Object.keys(economy.left).map(Number).filter(id => economy.left[id] === 0)
+    if (this.cleared !== removed.join(',')) {
+      this.cleared = removed.join(',')
+      const previous = this.terrain.getObjectByName('woodland') as T.Mesh<T.BufferGeometry, T.Material>
+      this.terrain.remove(previous)
+      previous.geometry.dispose()
+      previous.material.dispose()
+      this.terrain.add(woodland(new Set(removed)))
+      this.cache.invalidate()
+      if (this.renderer) this.renderer.shadowMap.needsUpdate = true
+      this.software?.refresh(this.terrain)
+    }
     const now = performance.now()
     this.span = clamp(now - this.snapshotAt, 70, 145)
     this.snapshotAt = now
+    // A server update may retract a locally predicted hire or give its id to the other team.
+    while (this.actors.length > units.length) this.removeActor(this.actors.length - 1)
     for (const unit of units) {
-      const u = this.actors[unit.id]
+      const old = this.actors[unit.id]
+      if (old && (old.soldier.side !== unit.side || old.soldier.role !== unit.role)) {
+        this.removeActor(unit.id)
+        this.actors.splice(unit.id, 0, addActor(this.scene, unit, this.side))
+      }
+      const u = this.actors[unit.id] ?? (this.actors[unit.id] = addActor(this.scene, unit, this.side))
       if (immediate) u.group.position.set(unit.x, groundY(unit.x, unit.z), unit.z)
       u.start.x = immediate ? unit.x : u.target.x
       u.start.z = immediate ? unit.z : u.target.z
@@ -239,6 +281,18 @@ export class Battlefield {
       const dz = unit.z - u.start.z
       if (Math.hypot(dx, dz) > 0.01) u.heading = Math.atan2(dx, dz)
     }
+  }
+
+  private removeActor(id: number) {
+    const [actor] = this.actors.splice(id, 1)
+    this.selection.delete(id)
+    this.scene.remove(actor.group)
+    actor.group.traverse(obj => {
+      if (obj instanceof T.Mesh) {
+        obj.geometry.dispose()
+        obj.material.dispose()
+      }
+    })
   }
 
   draw(now: number, paused: boolean) {
@@ -258,6 +312,9 @@ export class Battlefield {
       const [body, left, right] = model.children
       body.position.y = Math.abs(Math.sin(u.stride)) * 0.095 * u.speed + Math.sin(now / 525 + soldier.id) * 0.022
       body.rotation.z = Math.sin(u.stride) * 0.065 * u.speed
+      const busy = target.job && !target.moving && !paused && !target.cargo
+      body.rotation.x = busy ? 0.22 + Math.sin(now / 102 + soldier.id) * 0.29 : 0
+      if (busy) body.rotation.z = Math.sin(now / 102 + soldier.id) * 0.26
       left.rotation.x = Math.sin(u.stride) * 0.66 * u.speed
       right.rotation.x = -left.rotation.x
       u.ring.visible = this.selection.has(soldier.id)
@@ -271,7 +328,7 @@ export class Battlefield {
     if (this.renderer) {
       this.cache.update(this.renderer, this.terrain, this.camera)
       this.renderer.render(this.scene, this.camera)
-    } else this.software!.draw(this.center, this.camera.right, this.actors, this.marker)
+    } else this.software!.draw(this.center, this.camera.right, this.actors, this.settlement.features, this.marker)
   }
 
   dispose() {

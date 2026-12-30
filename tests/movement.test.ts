@@ -22,7 +22,7 @@ for (const target of [{ x: 8, z: 0 }, { x: 17, z: 11 }, { x: 13, z: -11 }]) {
     }
     for (const unit of sim.units) {
       assert.equal(unit.path.length, 0)
-      assert.ok(distance(unit, unit.side ? redTarget : target) < 4)
+      if (unit.role !== 'worker') assert.ok(distance(unit, unit.side ? redTarget : target) < 4)
     }
   })
 }

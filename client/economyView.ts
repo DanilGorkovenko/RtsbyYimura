@@ -1,3 +1,4 @@
+import { battleLayer } from './combatView.ts'
 import { complete, nodes, placement, plans, radius, remaining, ticks, type Kind } from '../shared/economy.ts'
 import type { Point } from '../shared/protocol.ts'
 import type { Battlefield } from './scene/battlefield.ts'
@@ -30,6 +31,7 @@ export function resourceAt(field: Battlefield, cursor: Cursor) {
 export function indicators(field: Battlefield) {
   const canvas = document.getElementById('indicators') as HTMLCanvasElement
   const ctx = canvas.getContext('2d')!
+  const drawCombat = battleLayer(field, ctx)
   let previous = { ...field.economy.stocks[field.side] }
   let gains: { text: string; color: string; since: number; offset: number }[] = []
   function tag(x: number, y: number, text: string, color: string) {
@@ -82,6 +84,7 @@ export function indicators(field: Battlefield) {
       }
     }
     for (const b of eco.buildings) {
+      if (!b.hp) continue
       const selected = b.id === building
       const done = complete(b)
       const spec = plans[b.kind]
@@ -99,7 +102,9 @@ export function indicators(field: Battlefield) {
       ctx.fillStyle = !done ? '#f9c76e' : ratio === 1 ? '#7ce198' : '#ffab5e'
       ctx.fillRect(p.x - 38, y + 13, 76 * ratio, 4)
     }
+    drawCombat(now, hover)
     for (const u of field.live) {
+      if (!u.hp) continue
       if (!u.cargo && (!u.job || u.moving || u.side !== field.side)) continue
       const p = field.project(u, 2.8)
       if (u.cargo) {

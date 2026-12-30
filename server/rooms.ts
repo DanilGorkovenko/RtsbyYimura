@@ -167,8 +167,9 @@ export function createLobby(graceMs = 90_000) {
         closeRoom(room, 'Комната закрыта после 30 минут без приказов.')
       } else if (room.phase === 'playing') {
         const world = room.simulation
+        if (world.battle.winner !== undefined) continue
         world.step()
-        if (world.tick % 2 === 0) broadcast(room, world.snapshot())
+        if (world.tick % 2 === 0 || world.battle.winner !== undefined) broadcast(room, world.snapshot())
       }
     }
   }, STEP_MS)

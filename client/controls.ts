@@ -1,11 +1,13 @@
 import { createElement, Coins, Logs, Hammer, Wrench } from 'lucide'
 import type { Action, Position, Side } from '../shared/protocol.ts'
+import { alive, armorNames, attackNames, troops, type Target } from '../shared/combat.ts'
 import { distance } from '../shared/map.ts'
 import { byNode, complete, placement, plans, snapped, supply, ticks, type Kind, type Resource, type Structure } from '../shared/economy.ts'
 import type { Battlefield } from './scene/battlefield.ts'
 import { picture } from './scene/settlement.ts'
 import { buildingAt, indicators, resourceAt, type Cursor as Pixel, type Preview } from './economyView.ts'
 import { minimap } from './minimap.ts'
+import abilities from '../shared/abilities.json'
 import stats from '../shared/units.json'
 
 const byId = (id: string) => document.getElementById(id)!
@@ -41,10 +43,12 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
   let plansOpen = false
   let preview: Preview | undefined
   let touchPlace = false
-  let cardKey = ''
+  let cardKey = '-'
   let workerMode = false
+  let aim: 'assault' | 'patrol' | undefined
+  let catalogue = ''
   const selected = field.selection
-  const team = () => field.live.filter(p => p.side === ownSide)
+  const team = () => field.live.filter(p => p.side === ownSide && alive(p))
   const workers = () => team().filter(p => p.role === 'worker')
   const chosen = () => workers().filter(p => selected.has(p.id))
   const drawMap = minimap(byId('minimap') as HTMLCanvasElement, field, signal)
@@ -54,6 +58,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
 
   function clearModes() {
     preview = undefined
+    aim = undefined
     building = undefined
     plansOpen = touchPlace = false
     canvas.style.cursor = 'default'
@@ -61,7 +66,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
 
   function select(id: number, add: boolean, sameRole = false) {
     clearModes()
-    if (field.live[id]?.side !== ownSide) return
+    if (field.live[id]?.side !== ownSide || !alive(field.live[id])) return
     const role = field.live[id].role
     workerMode = role === 'worker'
     if (!add) selected.clear()
@@ -101,7 +106,9 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
   function workOn(b: Structure) {
     if (b.side !== ownSide) return toast('Это здание другого игрока.')
     if (complete(b) && b.hp === plans[b.kind].hp) return toast('Ремонт не требуется.')
-    issue({ type: complete(b) ? 'repair' : 'resume', building: b.id, ids: pickBuilders(b) })
+    const ids = pickBuilders(b)
+    if (!ids.length) return toast('Наймите рабочего в крепости.')
+    issue({ type: complete(b) ? 'repair' : 'resume', building: b.id, ids })
   }
 
   function gather(resource: Resource, node?: number) {
@@ -131,7 +138,32 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
     }
   }
 
+  function populate(b: Structure) {
+    const section = byId('recruits')
+    const options = troops[b.kind]
+    section.hidden = !options || !complete(b) || b.kind === 'keep'
+    if (section.hidden || catalogue === b.kind) return
+    catalogue = b.kind
+    section.replaceChildren()
+    for (const role of options!) {
+      const data = stats[role]
+      const slot = document.createElement('button')
+      const icon = document.createElement('img')
+      icon.src = field.icons[role]
+      icon.alt = ''
+      const price = document.createElement('span')
+      price.className = 'cost'
+      price.innerHTML = '<b>' + data.gold + '</b> / <b>' + data.wood + '</b> · ' + data.seconds + ' с'
+      slot.append(icon, data.name, price)
+      slot.title = data.info + ' ' + data.hp + ' здоровья · ' + data.min + '–' + data.max +
+        (role === 'healer' ? ' лечения' : ' урона') + ' · ' + data.gold + ' золота и ' + data.wood + ' древесины'
+      slot.onclick = () => issue({ type: 'train', building: building!, role })
+      section.append(slot)
+    }
+  }
+
   function showBuilding(b: Structure) {
+    populate(b)
     const plan = plans[b.kind]
     const done = complete(b)
     const percent = Math.floor(100 * b.built / ticks(b.kind))
@@ -145,14 +177,18 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
     let label = plan.info
     if (!done) label = active ? 'Рабочих на стройке · ' + active : 'Стройка приостановлена. Назначьте рабочего.'
     if (repair) label = (active ? 'Ремонт идёт' : 'Требуется ремонт') + ' · Нужно древесины — ' + Math.ceil((plan.hp - b.hp) / 20)
+    show('training', b.queue > 0)
     if (b.queue) {
+      const next = stats[b.recruits?.[0] ?? 'worker']
+      byId('training-bar').style.width = b.training / (next.seconds * 20) * 100 + '%'
       const food = supply(field.economy, field.live, ownSide)
       label = food.used >= food.limit ? 'Наём приостановлен. Постройте дом.' :
-        'Наём · ' + b.queue + ' из 5  /  Следующий через ' + Math.ceil(stats.worker.seconds - b.training / 20) + ' с'
+        next.name + ' · ' + Math.ceil(next.seconds - b.training / 20) + ' с   /   В очереди · ' + b.queue + ' из 5'
+      button('untrain').title = 'Отменить наём · ' + stats[b.recruits?.at(-1) ?? 'worker'].name
     }
     text('description', label)
     show('hire', keep)
-    show('untrain', keep && b.queue > 0)
+    show('untrain', b.queue > 0)
     show('repair', repair)
     show('resume', !done && !active)
     show('refund', !done)
@@ -168,6 +204,12 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
   function update() {
     const eco = field.economy
     const stock = eco.stocks[ownSide]
+    const sec = Math.floor(field.battle.tick / 20)
+    text('elapsed', Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'))
+    text('base-own', eco.buildings[ownSide].hp)
+    text('base-foe', eco.buildings[1 - ownSide].hp)
+    byId('war').classList.toggle('warning', eco.buildings[ownSide].hp < 280)
+    if (!selected.size) aim = undefined
     const food = supply(eco, field.live, ownSide)
     text('gold', stock.gold)
     text('wood', stock.wood)
@@ -186,7 +228,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
       button(id).setAttribute('aria-pressed', String(active))
     }
     byId('command').dataset.mode = mode
-    const hint = preview ? 'ЛКМ · Поставить\nПКМ · Отменить' : workerMode && !b ?
+    const hint = !workerMode && !b ? 'ПКМ · Атака / ход\nR · Идти с боем' : preview ? 'ЛКМ · Поставить\nПКМ · Отменить' : workerMode && !b ?
       'ПКМ · Добывать\nB · Постройки' : 'ЛКМ · Выбор\nПКМ · Приказ'
     text('hint-text', hint)
     if (b) return showBuilding(b)
@@ -226,13 +268,46 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
         } else delete btn.dataset.job
       }
       const work = u.cargo ? 'Несёт ' + u.cargo.count + (u.cargo.type === 'wood' ? ' древесины' : ' золота') : job && jobs[job].text
-      btn.title = stats[u.role].name + (work ? ' · ' + work : ' · Shift для группы')
+      const spec = stats[u.role]
+      btn.style.setProperty('--health', (u.hp ?? spec.hp) / spec.hp * 100 + '%')
+      btn.classList.toggle('wounded', u.hp !== undefined && u.hp < spec.hp)
+      btn.title = spec.name + (work ? ' · ' + work : ' · ' + spec.info)
     }
     const first = list.find(p => selected.has(p.id))
     text('squad-name', selected.size === 1 && first ? stats[first.role].name : mixed ? 'Группа' : workerMode ? 'Рабочие' : 'Ваш отряд')
     text('count', selected.size + ' / ' + list.length)
     button('stop').disabled = !selected.size
     show('tasks', workerMode)
+    show('combat', !workerMode || mixed)
+    const mages = list.filter(p => p.role === 'mage' && selected.has(p.id))
+    show('spell', !!mages.length)
+    if (mages.length) {
+      const price = abilities.summon.cost + ' маны'
+      const tick = field.battle.tick
+      const wait = Math.min(...mages.map(u => Math.max(u.casting ?? 0, u.summonReady ?? 0, u.stun ?? 0, u.silence ?? 0) - tick))
+      const ready = mages.some(u => (u.mana ?? 0) >= abilities.summon.cost && !u.casting &&
+        Math.max(u.summonReady ?? 0, u.stun ?? 0, u.silence ?? 0) <= tick)
+      const full = food.used + food.pending >= food.limit
+      text('spell-text', ready && !full ? 'Призвать стража · ' + price : mages.some(u => u.casting) ? 'Призыв стража…' :
+        wait > 0 ? 'Страж · осталось ' + Math.ceil(wait / 20) + ' с' : full ? 'Страж · нужно 1 место' : 'Страж · нужно ' + price)
+      button('summon').disabled = !ready || full
+    }
+    show('target-tip', !!aim)
+    for (const key of ['attack', 'patrol', 'storm', 'hold']) button(key).disabled = !selected.size
+    button('attack').classList.toggle('armed', aim === 'assault')
+    button('patrol').classList.toggle('armed', aim === 'patrol')
+    text('target-tip', aim === 'patrol' ? 'Укажите вторую точку патруля' : 'Выберите врага или точку на карте')
+    show('unit-info', !!first && !workerMode && selected.size === 1)
+    if (first && selected.size === 1 && !workerMode) {
+      const data = stats[first.role]
+      text('unit-info', '♥ ' + (first.hp ?? data.hp) + ' / ' + data.hp + (data.mana ? '   ◆ ' + first.mana : '') +
+        '   ·   ' + (first.role === 'healer' ? 'Лечение' : attackNames[data.attack as keyof typeof attackNames]) + ' ' + data.min + '–' + data.max +
+        '   ·   ' + armorNames[data.armor as keyof typeof armorNames] + ' ' + data.defense +
+        (first.expires ? ' · ' + Math.ceil((first.expires - field.battle.tick) / 20) + ' с' : ''))
+      byId('unit-info').title = data.info
+    }
+    if (!workerMode && !list.length) text('squad-name', 'Наймите бойцов в казармах')
+    if (workerMode && !list.length) text('squad-name', 'Наймите рабочего в крепости')
     show('work-summary', workerMode && list.length <= 4)
     if (workerMode) {
       text('home-label', 'К рабочим')
@@ -270,6 +345,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
   }
 
   function openPlans() {
+    if (!workers().length) return toast('Наймите рабочего в крепости.')
     if (!chosen().length) selectGroup(true)
     clearModes()
     plansOpen = true
@@ -284,7 +360,40 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
     clearModes()
     update()
   }
+  function aiming(mode: 'assault' | 'patrol') {
+    if (!selected.size) return toast('Выберите отряд.')
+    const old = aim
+    clearModes()
+    if (old !== mode) aim = mode
+    canvas.style.cursor = aim ? 'crosshair' : 'default'
+    update()
+  }
+  function hold() {
+    if (!selected.size) return
+    clearModes()
+    issue({ type: 'hold', ids: [...selected] })
+    toast('Отряд удерживает позицию')
+  }
+  function summon() {
+    if (!team().some(u => selected.has(u.id) && u.role === 'mage')) return
+    clearModes()
+    issue({ type: 'summon', ids: [...selected] })
+    update()
+  }
+  click('summon', summon)
+  click('attack', () => aiming('assault'))
+  click('hold', hold)
+  click('patrol', () => aiming('patrol'))
+  click('focus-own', () => field.focus(field.economy.buildings[ownSide]))
+  click('focus-foe', () => field.focus(field.economy.buildings[1 - ownSide]))
+  click('storm', () => {
+    const { x, z } = field.economy.buildings[1 - ownSide]
+    clearModes()
+    issue({ type: 'assault', ids: [...selected], target: { x, z } })
+    toast('Штурм главной крепости · Пробел перенесёт камеру к отряду')
+  })
   function stop() {
+    if (aim) clearModes()
     if (selected.size) issue({ type: 'stop', ids: [...selected] })
   }
   function openBase() {
@@ -329,8 +438,26 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
       return
     }
     const unit = field.pick(x, y)
-    if (!right && unit) return select(unit.id, queue)
+    const foe = field.pick(x, y, true)
     const b = buildingAt(field, { x, y })
+    const enemy: Target | undefined = foe ? { type: 'unit', id: foe.id } :
+      b && b.side !== ownSide ? { type: 'building', id: b.id } : undefined
+    if (aim && right) { clearModes(); update(); return }
+    if ((right || touch || aim) && selected.size && enemy && aim !== 'patrol' && (!unit || right || aim)) {
+      clearModes()
+      issue({ type: 'attack', ids: [...selected], enemy, queue })
+      return
+    }
+    if (aim) {
+      issue({ type: aim, ids: [...selected], target: field.ground(x, y), queue })
+      clearModes()
+      return
+    }
+    if (!right && unit) return select(unit.id, queue)
+    if (right && unit && selected.size && !selected.has(unit.id)) {
+      issue({ type: 'follow', ids: [...selected], ally: unit.id, queue })
+      return
+    }
     if (b && b.side === ownSide) {
       if (right && chosen().length) return workOn(b)
       if (!right) return chooseBuilding(b)
@@ -361,7 +488,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
     if (e.pointerType === 'mouse') {
       cursor = { x, y }
       if (preview) { preview.point = snapped(field.ground(x, y)); touchPlace = false }
-      canvas.style.cursor = preview ? 'crosshair' : field.pick(x, y) || buildingAt(field, cursor) ||
+      canvas.style.cursor = preview || aim || field.pick(x, y, true) ? 'crosshair' : field.pick(x, y) || buildingAt(field, cursor) ||
         (workerMode && resourceAt(field, cursor)) ? 'pointer' : 'default'
     }
     const last = pointers.get(e.pointerId)
@@ -424,7 +551,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
       else if (groups.has(e.code)) {
         clearModes()
         selected.clear()
-        for (const id of groups.get(e.code)!) if (field.live[id]?.side === ownSide) selected.add(id)
+        for (const id of groups.get(e.code)!) if (field.live[id]?.side === ownSide && alive(field.live[id])) selected.add(id)
         update()
       }
       return
@@ -436,8 +563,12 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
     if (e.code === 'KeyE') selectGroup(true)
     if (e.code === 'KeyH') openBase()
     if (e.code === 'KeyB') openPlans()
+    if (e.code === 'KeyR' && !e.repeat) aiming('assault')
+    if (e.code === 'KeyC' && !e.repeat) summon()
+    if (e.code === 'KeyP' && !e.repeat) aiming('patrol')
+    if (e.code === 'KeyF' && !e.repeat) hold()
     if (e.code === 'KeyX' && !e.repeat) stop()
-    if (e.code === 'Escape') { if (!preview && !plansOpen) selected.clear(); clearModes(); update() }
+    if (e.code === 'Escape') { if (!aim && !preview && !plansOpen) selected.clear(); clearModes(); update() }
   }, { signal })
   window.addEventListener('keyup', e => keys.delete(e.code), { signal })
   signal.addEventListener('abort', reset)

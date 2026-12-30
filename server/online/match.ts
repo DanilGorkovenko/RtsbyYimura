@@ -34,6 +34,7 @@ function phaseOf(room: Room, now: number): Phase {
 // A stored checkpoint plus server time defines the entire match between orders.
 // Stop advancing at the first lost heartbeat, even when both browsers are offline.
 function tickAt(room: Room, now: number) {
+  if (room.world.battle?.winner !== undefined) return room.world.tick
   const until = Math.min(now, deadline(room))
   const elapsed = room.seats.length === 2 ? Math.max(0, until - room.at) : 0
   return room.world.tick + Math.floor(elapsed / STEP_MS)
@@ -90,6 +91,9 @@ export async function exchange(db: Database, data: Packet, clock = Date.now): Pr
     if (player.instance !== instance) {
       if (type !== 'join') return { closed: 'Отряд открыт в другой вкладке.' }
       Object.assign(player, { instance, seq: 0, accepted: undefined })
+    }
+    if (room.world.battle?.winner !== undefined) {
+      return { ...reply(code, room, side, now, row.revision, data), checkpoint: room.world, phase: 'playing' }
     }
     if (type === 'leave') {
       // Keep a short tombstone so the other device can distinguish a deliberate exit.

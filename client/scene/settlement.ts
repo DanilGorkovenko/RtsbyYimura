@@ -7,7 +7,7 @@ import { Raster } from './software.ts'
 
 type Model = Kind | 'mine'
 const oak = '#88502c', dark = '#432b29', sand = '#edcd90', slate = '#666275'
-const sizes = { house: 4.8, mill: 5.6, forge: 6, market: 5.6, keep: 11.8, mine: 5.8 }
+const sizes = { barracks: 7.4, tower: 7.6, academy: 7.8, workshop: 7.2, house: 4.8, mill: 5.6, forge: 6, market: 5.6, keep: 11.8, mine: 5.8 }
 
 function model(kind: Model, side: Side, stage: number) {
   const m = new Shapes()
@@ -51,6 +51,60 @@ function model(kind: Model, side: Side, stage: number) {
       m.box([0, h * 0.65, s * (w + 0.05)], [Math.hypot(2 * w, h), 0.13, 0.12], oak, [0, 0, Math.atan2(h, 2 * w)])
     }
     m.box([w, h + 0.7, w], [0.55, 0.46, 0.11], flag.main)
+    return m.mesh()
+  }
+  if (kind === 'tower' || kind === 'academy') {
+    const magic = kind === 'academy'
+    const r = magic ? 1.45 : 1.03
+    m.pillar([0, 1.31, 0], r * 0.78, r, 2.6, magic ? sand : '#918896', 8)
+    for (let i = 0; i < 8; i++) {
+      const a = Math.PI / 4 * i
+      m.box([Math.sin(a) * r * 0.86, 1.76, Math.cos(a) * r * 0.86], [0.17, 0.65, 0.12], i % 2 ? gold : dark, [0, a, 0])
+      if (!magic) m.box([Math.sin(a), 3.17, Math.cos(a)], [0.52, 0.63, 0.43], '#d8c2a2', [0, a, 0])
+    }
+    for (const y of [0.46, 2.35, 2.85]) m.pillar([0, y, 0], r * 1.15, r * 1.1, 0.19, y === 2.35 ? flag.main : slate, 8)
+    m.pillar([0, 2.63, 0], r * 1.13, r * 1.04, 0.37, flag.main, 8)
+    if (magic) {
+      m.pillar([0, 3.52, 0], 0.18, 1.66, 1.4, '#7244b9', 8)
+      m.pillar([0, 4.18, 0], 0.34, 0.36, 0.22, gold, 8)
+      m.rock([0, 4.7, 0], [0.35, 0.65, 0.35], '#64f7ff', [0, 0, 0], true)
+      for (const x of [-1.26, 1.26]) {
+        m.pillar([x, 1.1, 0.67], 0.54, 0.55, 2.1, sand)
+        m.pillar([x, 2.67, 0.67], 0.03, 0.7, 1.22, flag.main)
+      }
+    } else {
+      m.pillar([0, 3.7, 0], 0.07, 0.07, 1.8, oak)
+      m.box([0.47, 4.19, 0], [0.91, 0.57, 0.08], flag.main)
+      m.box([0.4, 4.19, 0.045], [0.27, 0.27, 0.04], gold, [0, 0, 0.78])
+    }
+    m.box([0, 0.89, r * 0.87], [0.73, 1.27, 0.3], dark)
+    return m.mesh()
+  }
+  if (kind === 'barracks' || kind === 'workshop') {
+    const smith = kind === 'workshop'
+    m.box([0, 1.27, 0], [3.25, 2.33, 2.75], smith ? oak : '#ae9c8b')
+    m.box([0, 1.01, 1.39], [1.54, 1.63, 0.16], dark)
+    for (const side of [-1, 1]) {
+      m.box([0, 2.79, side * 0.77], [3.66, 0.28, 1.92], smith ? '#9f492b' : flag.main, [side * 0.54, 0, 0])
+      m.box([side * 1.44, 1.38, 1.42], [0.34, 2.6, 0.35], smith ? gold : slate)
+      if (!smith) {
+        m.box([side * 1.04, 1.59, 1.48], [0.38, 1.31, 0.1], flag.main)
+        m.box([0, 2.26, 1.54], [0.13, 1.39, 0.16], steel, [0, 0, side * 0.77])
+        m.box([side * 0.35, 1.94, 1.58], [0.46, 0.095, 0.12], gold, [0, 0, side * 0.77])
+      } else {
+        m.pillar([side * 1.68, 1.02, 0.2], 0.82, 0.82, 0.29, iron, 12, [0, 0, 1.57])
+        m.pillar([side * 1.87, 1.02, 0.2], 0.43, 0.43, 0.15, gold, 8, [0, 0, 1.57])
+        m.box([side * 0.95, 3.1, -0.55], [0.52, side > 0 ? 2.6 : 1.8, 0.56], slate)
+      }
+    }
+    m.box([0, 3.29, 0], [3.79, 0.18, 0.2], gold)
+    if (!smith) {
+      m.pillar([-1.36, 3.69, 0], 0.07, 0.07, 1.76, dark)
+      m.box([-0.87, 4.17, 0], [0.98, 0.62, 0.08], flag.main)
+      m.box([-0.88, 4.17, 0.05], [0.28, 0.28, 0.04], gold, [0, 0, 0.78])
+    } else {
+      for (let i = 0; i < 3; i++) m.rock([i * 0.44 - 0.5, i === 1 ? 0.82 : 0.48, 1.54], [0.36, 0.34, 0.38], slate)
+    }
     return m.mesh()
   }
   const market = kind === 'market'

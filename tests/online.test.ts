@@ -143,3 +143,47 @@ test('two players build and gather independently, with one charge across retries
   assert.ok(economy.stocks[1].gold > 320)
   assert.equal(economy.buildings[2].hp, 350)
 })
+
+test('online siege survives reconnect in battle and both players receive the same immutable final score', async t => {
+  const { send, advance } = await setup(t)
+  ok(await send(red, { type: 'join' }))
+  const order = async (data: object) => {
+    const r = ok(await send(blue, data))
+    assert.equal(r.error, undefined)
+    return r
+  }
+  let opponent = red
+  async function step(ms: number) {
+    advance(ms)
+    const host = await order(sync)
+    const guest = ok(await send(opponent, sync))
+    assert.equal(host.tick, guest.tick)
+    return guest.checkpoint!
+  }
+  await order({ type: 'build', kind: 'barracks', ids: [12, 13, 14], target: { x: -12, z: -7 }, seq: 1 })
+  await step(5000)
+  await step(5000)
+  for (let seq = 2; seq <= 4; seq++) {
+    const hire = { type: 'train', role: 'archer', building: 2, seq }
+    await order(hire)
+    assert.equal((await order(hire)).checkpoint!.economy.buildings[2].queue, seq - 1)
+  }
+  for (const ms of [8000, 8000, 5000, 5000]) await step(ms)
+  await order({ type: 'assault', ids: [0, 1, 2, 3, 4, 5, 18, 19, 20], target: { x: 18, z: 0 }, seq: 5 })
+  const fight = await step(4000)
+  assert.ok(fight.battle.shots.length)
+  opponent = { ...red, instance: '3'.repeat(32) }
+  const back = ok(await send(opponent, { type: 'join', resume: true }))
+  assert.equal(back.side, 1)
+  assert.deepEqual(back.checkpoint!.battle, fight.battle)
+  assert.ok('closed' in await send(red, sync))
+  let last = fight
+  for (let i = 0; i < 16 && last.battle.winner === undefined; i++) last = await step(5000)
+  assert.equal(last.battle.winner, 0)
+  assert.equal(last.economy.buildings[1].hp, 0)
+  const end = await order(sync)
+  assert.deepEqual(end.checkpoint!.battle, last.battle)
+  advance(6000)
+  assert.equal(ok(await send(opponent, sync)).tick, end.tick)
+  assert.equal((await order({ type: 'train', building: 0, seq: 6 })).tick, end.tick)
+})

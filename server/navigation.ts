@@ -25,6 +25,7 @@ function cellOf(p: Point) {
 // Reuse the A* workspace across synchronous searches in all rooms.
 const costs = new Float64Array(COUNT)
 const parent = new Int32Array(COUNT)
+const visited = new Uint8Array(COUNT)
 const occupied = new Float32Array(COUNT)
 const queue: { index: number; priority: number }[] = []
 
@@ -124,7 +125,8 @@ function prepare(removed: number[], extra: (Point & { radius: number })[], base?
           if (!free[i] || !edges[i].length) continue
           const p = cells[i]
           const d = distance(p, point)
-          if (d < best && reserved.every(other => distance(p, other) >= gap)) {
+          if (d < best && reserved.every(other => Math.abs(p.x - other.x) >= gap ||
+            Math.abs(p.z - other.z) >= gap || distance(p, other) >= gap)) {
             closest = p
             best = d
           }
@@ -135,7 +137,7 @@ function prepare(removed: number[], extra: (Point & { radius: number })[], base?
     throw new Error('No free cells on map')
   }
 
-  function route(from: Point, goal: Point, avoid: (Point & { path: Point[] })[] = []): Point[] {
+  function route(from: Point, goal: Point, avoid: (Point & { path: Point[] })[] = [], budget = Infinity): Point[] {
     // Opposite traffic keeps to opposite halves of a bridge before the groups meet.
     const crossing = from.x * goal.x < 0 && Math.abs(from.x) > 4 && Math.abs(goal.x) > 4
     if (!crossing && !avoid.length && clearSegment(from, goal)) return [goal]
@@ -143,6 +145,7 @@ function prepare(removed: number[], extra: (Point & { radius: number })[], base?
     const end = cellOf(goal)
     costs.fill(Infinity)
     occupied.fill(0)
+    visited.fill(0)
     for (const unit of avoid) {
       const center = cellOf(unit)
       for (let z = -3; z <= 3; z++) {
@@ -163,6 +166,11 @@ function prepare(removed: number[], extra: (Point & { radius: number })[], base?
     let closest = start
     while (queue.length) {
       const current = pop()
+      // With a consistent heuristic the first pop settles the vertex. Later
+      // heap entries for the same cell must not expand the neighborhood again.
+      if (visited[current]) continue
+      if (--budget < 0) break
+      visited[current] = 1
       if (distance(cells[current], goal) < distance(cells[closest], goal)) closest = current
       if (current === end) {
         const path = [goal]
@@ -182,11 +190,12 @@ function prepare(removed: number[], extra: (Point & { radius: number })[], base?
         return smooth
       }
       for (const next of edges[current]) {
-        if (!Number.isFinite(occupied[next])) continue
+        if (visited[next] || !Number.isFinite(occupied[next])) continue
         const { x, z } = cells[next]
         const laneOffset = (z - Math.round(z / 11) * 11) * Math.sign(goal.x)
         const traffic = crossing && Math.abs(x) < 4.5 && laneOffset < 0.95 ? 1.1 : 0
-        const cost = costs[current] + distance(cells[current], cells[next]) + occupied[next] + traffic
+        const delta = Math.abs(current - next)
+        const cost = costs[current] + (delta === 1 || delta === WIDTH ? CELL : Math.SQRT2 * CELL) + occupied[next] + traffic
         if (cost >= costs[next]) continue
         parent[next] = current
         costs[next] = cost
@@ -198,7 +207,24 @@ function prepare(removed: number[], extra: (Point & { radius: number })[], base?
     for (let i = closest; i !== start; i = parent[i]) approach.push(cells[i])
     return approach.reverse()
   }
-  return { free, edges, walkable, nearestFree, route }
+  // Congestion usually clears within a few steps. Reconnect a short detour
+  // to the first clear segment ahead instead of searching the whole map.
+  function detour(from: Point, path: Point[], others: (Point & { path: Point[] })[]) {
+    const near = others.filter(p => Math.abs(p.x - from.x) < 8 && Math.abs(p.z - from.z) < 8)
+    let i = 0
+    while (i < path.length - 1 && distance(from, path[i]) < 3) i++
+    const chosen = path[i], d = distance(from, chosen)
+    const far = d > 4
+    const aim = far ? { x: from.x + (chosen.x - from.x) * 4 / d, z: from.z + (chosen.z - from.z) * 4 / d } : chosen
+    const goal = nearestFree(aim, near.filter(p => !p.path.length))
+    const local = route(from, goal, near, 96)
+    const last = local.at(-1)
+    if (!last) return path
+    const resume = far || !clearSegment(last, path[i + 1] ?? chosen) ? i : i + 1
+    if (resume < path.length && !clearSegment(last, path[resume])) return path
+    return local.concat(path.slice(resume))
+  }
+  return { free, edges, walkable, nearestFree, route, detour }
 }
 
 const original = prepare([], [])

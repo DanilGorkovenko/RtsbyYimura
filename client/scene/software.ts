@@ -1,3 +1,4 @@
+import stats from '../../shared/units.json'
 import type { Feature } from './settlement.ts'
 import * as T from 'three'
 import type { Point, Role, Side } from '../../shared/protocol.ts'
@@ -127,7 +128,7 @@ export class SoftwareRenderer {
 
   portraits(side: Side) {
     const results = {} as Record<Role, string>
-    for (const role of ['captain', 'guard', 'archer', 'worker'] as const) {
+    for (const role of Object.keys(stats) as Role[]) {
       const image = new Raster(112, 112, 0.21, -0.3, 56, 147)
       image.draw(makeSoldier(role, side))
       const icon = image.canvas()
@@ -144,11 +145,12 @@ export class SoftwareRenderer {
     const { model, soldier } = actor
     const heading = Math.round(model.rotation.y / Math.PI * 8)
     const stride = Math.round(Math.sin(actor.stride) * actor.speed * 2)
-    const swing = soldier.role === 'worker' ? Math.round(model.children[0].rotation.x * 6) : 0
+    const swing = Math.round(model.children[0].rotation.x * 6)
     const key = [soldier.role, soldier.side, (heading % 16 + 16) % 16, stride, swing].join('.')
     let frame = this.frames.get(key)
     if (!frame) {
       const pose = model.clone()
+      pose.position.y = 0
       pose.rotation.y = heading * Math.PI / 8
       const image = new Raster(144, 176, this.pitch, this.yaw, 40, 124)
       image.draw(pose)
@@ -182,7 +184,7 @@ export class SoftwareRenderer {
       ctx.fill()
       ctx.drawImage(f.image, x - size / 2, y - size * 222 / 320, size, size)
     }
-    const units = actors.map(a => ({ a, pos: a.group.position.clone().applyMatrix4(this.view) }))
+    const units = actors.filter(a => a.group.visible).map(a => ({ a, pos: a.group.position.clone().applyMatrix4(this.view) }))
     units.sort((a, b) => a.pos.z - b.pos.z)
     for (const { a, pos } of units) {
       const x = left + pos.x * ratio, y = top + pos.y * ratio
@@ -199,7 +201,7 @@ export class SoftwareRenderer {
         ctx.strokeStyle = '#ffed8a'
         ctx.stroke()
       }
-      ctx.drawImage(this.sprite(a), x - scale * 1.8, y - scale * 3.1, 3.6 * scale, 4.4 * scale)
+      ctx.drawImage(this.sprite(a), x - scale * 1.8, y - scale * (3.1 + a.model.position.y * Math.cos(this.pitch)), 3.6 * scale, 4.4 * scale)
     }
     if (marker.visible) {
       const p = marker.position.clone().applyMatrix4(this.view)

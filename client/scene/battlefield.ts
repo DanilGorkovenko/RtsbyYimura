@@ -1,3 +1,4 @@
+import { alive, newBattle, type Battle } from '../../shared/combat.ts'
 import { initialEconomy, type Economy } from '../../shared/economy.ts'
 import { Settlement } from './settlement.ts'
 import * as T from 'three'
@@ -41,6 +42,7 @@ function addActor(scene: T.Scene, soldier: Soldier, local: Side) {
 
 export class Battlefield {
   economy = initialEconomy()
+  battle = newBattle()
   live: Position[] = []
   private settlement = new Settlement()
   private cleared = ''
@@ -165,7 +167,8 @@ export class Battlefield {
 
   home() {
     const selected = this.actors.filter(u => this.selection.has(u.soldier.id))
-    const squad = selected.length ? selected : this.actors.filter(u => u.own)
+    const squad = selected.length ? selected : this.actors.filter(u => u.own && u.group.visible)
+    if (!squad.length) return
     this.focus({
       x: squad.reduce((sum, u) => sum + u.group.position.x, 0) / squad.length,
       z: squad.reduce((sum, u) => sum + u.group.position.z, 0) / squad.length
@@ -194,7 +197,7 @@ export class Battlefield {
   }
 
   get positions() {
-    return this.actors.map(u => ({ ...u.soldier, x: u.group.position.x, z: u.group.position.z }))
+    return this.actors.filter(u => u.group.visible).map(u => ({ ...u.soldier, x: u.group.position.x, z: u.group.position.z }))
   }
 
   get pixels() { return this.view.width / (2 * this.camera.right) }
@@ -206,16 +209,16 @@ export class Battlefield {
 
   private projected(actor: typeof this.actors[number]) {
     this.temp.copy(actor.group.position)
-    this.temp.y += 1.24
+    this.temp.y += actor.soldier.role === 'scout' ? 3.03 : 1.24
     this.temp.project(this.camera)
     return { x: (1 + this.temp.x) * this.view.width / 2, y: (1 - this.temp.y) * this.view.height / 2 }
   }
 
-  pick(x: number, y: number) {
+  pick(x: number, y: number, enemy = false) {
     let best = Math.max(17, this.view.width / this.camera.right * 0.54)
     let found: Soldier | undefined
     for (const actor of this.actors) {
-      if (!actor.own) continue
+      if (actor.own === enemy || !actor.group.visible) continue
       const p = this.projected(actor)
       const d = Math.hypot(x - p.x, (y - p.y) * 0.78)
       if (d < best) {
@@ -230,7 +233,7 @@ export class Battlefield {
     if (!add) this.selection.clear()
     for (const actor of this.actors) {
       const p = this.projected(actor)
-      if (actor.own && (x - p.x) * (endX - p.x) <= 0 && (y - p.y) * (endY - p.y) <= 0) {
+      if (actor.own && actor.group.visible && (x - p.x) * (endX - p.x) <= 0 && (y - p.y) * (endY - p.y) <= 0) {
         this.selection.add(actor.soldier.id)
       }
     }
@@ -245,11 +248,13 @@ export class Battlefield {
     this.markerTime = performance.now()
   }
 
-  sync(units: Position[], economy: Economy, immediate = false) {
+  sync(units: Position[], economy: Economy, battle: Battle, immediate = false) {
+    this.battle = battle
     this.economy = economy
     this.live = units
     this.settlement.update(this.scene, economy, !!this.software)
     const removed = Object.keys(economy.left).map(Number).filter(id => economy.left[id] === 0)
+    for (const b of economy.buildings.slice(0, 2)) if (!b.hp) removed.push(1 - b.id)
     if (this.cleared !== removed.join(',')) {
       this.cleared = removed.join(',')
       const previous = this.terrain.getObjectByName('woodland') as T.Mesh<T.BufferGeometry, T.Material>
@@ -273,6 +278,8 @@ export class Battlefield {
         this.actors.splice(unit.id, 0, addActor(this.scene, unit, this.side))
       }
       const u = this.actors[unit.id] ?? (this.actors[unit.id] = addActor(this.scene, unit, this.side))
+      u.group.visible = alive(unit)
+      if (!u.group.visible) this.selection.delete(unit.id)
       if (immediate) u.group.position.set(unit.x, groundY(unit.x, unit.z), unit.z)
       u.start.x = immediate ? unit.x : u.target.x
       u.start.z = immediate ? unit.z : u.target.z
@@ -280,6 +287,7 @@ export class Battlefield {
       const dx = unit.x - u.start.x
       const dz = unit.z - u.start.z
       if (Math.hypot(dx, dz) > 0.01) u.heading = Math.atan2(dx, dz)
+      else if (unit.angle !== undefined && unit.focus) u.heading = unit.angle
     }
   }
 
@@ -301,6 +309,7 @@ export class Battlefield {
     const t = clamp((now - this.snapshotAt) / this.span, 0, 1)
     this.water(now / 1000)
     for (const u of this.actors) {
+      if (!u.group.visible) continue
       const { start, target, model, soldier } = u
       const x = start.x + (target.x - start.x) * t
       const z = start.z + (target.z - start.z) * t
@@ -315,6 +324,14 @@ export class Battlefield {
       const busy = target.job && !target.moving && !paused && !target.cargo
       body.rotation.x = busy ? 0.22 + Math.sin(now / 102 + soldier.id) * 0.29 : 0
       if (busy) body.rotation.z = Math.sin(now / 102 + soldier.id) * 0.26
+      const age = this.battle.tick - (target.swing ?? -100)
+      if (age >= 0 && age < 9) {
+        const swing = Math.sin(Math.PI * (age + t) / 10)
+        body.rotation.x = (stats[soldier.role].reach < 3 ? 0.53 : -0.27) * swing
+        body.rotation.z = -0.22 * swing
+        body.position.z = 0.23 * swing
+      } else body.position.z = 0
+      if (soldier.role === 'scout') model.position.y = 1.8 + Math.sin(now / 290) * 0.14
       left.rotation.x = Math.sin(u.stride) * 0.66 * u.speed
       right.rotation.x = -left.rotation.x
       u.ring.visible = this.selection.has(soldier.id)

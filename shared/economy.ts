@@ -1,6 +1,6 @@
 import plans from './buildings.json' with { type: 'json' }
 import { BASE_X, HALF_DEPTH, HALF_WIDTH, WATER_WIDTH, distance, props, river } from './map.ts'
-import { STEP_MS, UNIT_RADIUS, type Point, type Side } from './protocol.ts'
+import { STEP_MS, UNIT_RADIUS, type Point, type Role, type Side } from './protocol.ts'
 
 export { plans }
 export type Kind = keyof typeof plans
@@ -8,7 +8,7 @@ export type Resource = 'gold' | 'wood'
 export type Stock = Record<Resource, number>
 export type Structure = Point & {
   id: number; kind: Kind; side: Side; hp: number; built: number
-  queue: number; training: number
+  queue: number; training: number; recruits?: Role[]; ready?: number
 }
 export type Job = { task: 'gather' | 'build' | 'repair'; id: number; elapsed: number }
 export type Cargo = { type: Resource; count: number }
@@ -39,25 +39,25 @@ export function initialEconomy(): Economy {
   }
 }
 
-export function supply(eco: Economy, units: { side: Side }[], side: Side) {
-  const used = units.filter(u => u.side === side).length
-  let limit = 0, pending = 0
+export function supply(eco: Economy, units: { side: Side; hp?: number; casting?: number }[], side: Side) {
+  const used = units.filter(u => u.side === side && u.hp !== 0).length
+  let limit = 0, pending = units.filter(u => u.side === side && u.hp !== 0 && u.casting).length
   for (const b of eco.buildings) {
-    if (b.side !== side || !complete(b)) continue
+    if (!b.hp || b.side !== side || !complete(b)) continue
     limit += plans[b.kind].supply
     pending += b.queue
   }
   return { used, limit: Math.min(100, limit), pending, rate: upkeep(used) }
 }
 
-export function placement(eco: Economy, units: Point[], side: Side, kind: Kind, p: Point) {
+export function placement(eco: Economy, units: (Point & { hp?: number })[], side: Side, kind: Kind, p: Point) {
   const spec = plans[kind]
   const r = spec.radius
   if (Math.abs(p.x) + r > HALF_WIDTH - 1 || Math.abs(p.z) + r > HALF_DEPTH - 1) return 'За границей карты'
   if (Math.abs(p.x - river(p.z)) < WATER_WIDTH + r + 1 || Math.abs(p.x) < 4.6 + r) return 'Оставьте свободным проход к мосту'
   if (eco.buildings.some(b => distance(p, b) < radius(b) + r + 1.2)) return 'Слишком близко к зданию'
   if (props.some((o, id) => eco.left[id] !== 0 && distance(o, p) < r + o.radius + 0.35)) return 'Мешает дерево, скала или шахта'
-  if (units.some(u => distance(u, p) < r + UNIT_RADIUS + 0.12)) return 'На участке стоит отряд'
+  if (units.some(u => u.hp !== 0 && distance(u, p) < r + UNIT_RADIUS + 0.12)) return 'На участке стоит отряд'
   const stock = eco.stocks[side]
   if (stock.gold < spec.gold || stock.wood < spec.wood) return 'Не хватает ресурсов'
   return ''

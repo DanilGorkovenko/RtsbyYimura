@@ -1,6 +1,6 @@
 import {
   createIcons, createElement, Maximize, Minimize, CircleHelp, LogOut, Swords, Users, Link2,
-  Keyboard, ArrowRight, Loader, Shield, Copy, Crosshair, Hand, Mouse, X, Logs, Coins, Wheat, Scale, Hammer, UserPlus, Pickaxe, Trees, Castle, Wrench
+  Keyboard, ArrowRight, Loader, Shield, Copy, Crosshair, Hand, Mouse, X, Logs, Coins, Wheat, Scale, Hammer, UserPlus, Pickaxe, Trees, Castle, Wrench, Target, Route, Flag, Crown
 } from 'lucide'
 import { Simulation } from '../server/simulation.ts'
 import { TEAMS, type Phase, type ServerMessage } from '../shared/protocol.ts'
@@ -12,7 +12,7 @@ import { Connection, roomCode } from './connection.ts'
 
 createIcons({ icons: {
   Maximize, CircleHelp, LogOut, Swords, Users, Link2, Keyboard, ArrowRight, Loader,
-  Shield, Copy, Crosshair, Hand, Mouse, X, Logs, Coins, Wheat, Scale, Hammer, UserPlus, Pickaxe, Trees, Castle, Wrench
+  Shield, Copy, Crosshair, Hand, Mouse, X, Logs, Coins, Wheat, Scale, Hammer, UserPlus, Pickaxe, Trees, Castle, Wrench, Target, Route, Flag, Crown
 } })
 const el = (id: string) => document.getElementById(id)!
 const dialog = (id: string) => el(id + '-dialog') as HTMLDialogElement
@@ -84,6 +84,7 @@ function showInvite(code: string) {
 
 function paused(text: string) {
   phase = 'paused'
+  if (!el('outcome').hidden) return
   el('invite').hidden = true
   pause.hidden = false
   pause.querySelector('span')!.textContent = text
@@ -92,6 +93,7 @@ function paused(text: string) {
 function onMessage(data: ServerMessage) {
   switch (data.type) {
     case 'welcome': {
+      el('outcome').hidden = true
       fresh = true
       if (field) return
       showInvite(data.room)
@@ -110,6 +112,7 @@ function onMessage(data: ServerMessage) {
       }
       controlsAbort = new AbortController()
       const tick = controls(field, data.side, action => {
+        if (!el('outcome').hidden) return
         if (practice) {
           try {
             const target = practice.command(0, action)
@@ -120,8 +123,8 @@ function onMessage(data: ServerMessage) {
         else toast(phase === 'waiting' ? 'Приказы станут доступны, когда войдёт соперник.' : 'Соединение прервано')
       }, controlsAbort.signal, toast)
       const animate = (now: number) => {
-        tick(now)
-        field!.draw(now, phase !== 'playing')
+        if (el('outcome').hidden) tick(now)
+        field!.draw(now, phase !== 'playing' || !el('outcome').hidden)
         frame = requestAnimationFrame(animate)
       }
       frame = requestAnimationFrame(animate)
@@ -142,12 +145,32 @@ function onMessage(data: ServerMessage) {
         countdown()
         timer = window.setInterval(countdown, 500)
       } else if (phase === 'playing' && before !== 'playing') {
-        toast(before === 'paused' ? 'Связь восстановлена' : 'Выберите «Рабочие», чтобы начать добычу и стройку.', 3500)
+        toast(before === 'paused' ? 'Связь восстановлена' : 'Цель — разрушить главную крепость врага. Подготовьте подкрепление в казармах.', 4500)
       }
       break
     }
     case 'snapshot':
-      field?.sync(data.units, data.economy, fresh || phase !== 'playing')
+      field?.sync(data.units, data.economy, data.battle, fresh || phase !== 'playing')
+      if (field && data.battle.winner !== undefined && el('outcome').hidden) {
+        const { winner, losses, razed } = data.battle
+        const us = field.side, them = 1 - us, won = winner === us
+        el('base-own').textContent = String(data.economy.buildings[us].hp)
+        el('base-foe').textContent = String(data.economy.buildings[them].hp)
+        el('outcome').hidden = false
+        el('outcome').dataset.result = won ? 'win' : 'loss'
+        el('result').textContent = winner === 'draw' ? 'Ничья' : won ? 'Победа' : 'Поражение'
+        el('reason').textContent = winner === 'draw' ? 'Обе главные крепости разрушены' :
+          (won ? 'Вражеская' : 'Ваша') + ' главная крепость разрушена'
+        el('tally').textContent = 'Врагов побеждено · ' + losses[them] + '    /    Потери · ' + losses[us]
+        el('ruins').textContent = 'Зданий разрушено · ' + razed[them] + '    /    Время · ' + Math.floor(data.tick / 1200) +
+          ':' + String(Math.floor(data.tick / 20) % 60).padStart(2, '0')
+        el('toast').hidden = pause.hidden = true
+        document.querySelectorAll('dialog[open]').forEach(d => (d as HTMLDialogElement).close())
+        clearInterval(practiceTimer)
+        clearInterval(timer)
+        controlsAbort?.abort()
+        el('finish').focus()
+      }
       fresh = false
       break
     case 'accepted':
@@ -167,6 +190,7 @@ const connection = new Transport({
     else loading('Повторное подключение…')
   },
   end(message) {
+    if (message && !el('outcome').hidden) return
     clearInterval(practiceTimer)
     practice = undefined
     clearInterval(timer)
@@ -227,6 +251,7 @@ el('exit').onclick = () => {
   el('exit-note').textContent = practice ? 'Тренировка завершится без сохранения.' : 'Игра завершится для обоих участников.'
   dialog('exit').showModal()
 }
+el('finish').onclick = () => { el('outcome').hidden = true; connection.end() }
 el('leave').onclick = el('back').onclick = () => connection.end()
 link.onclick = () => link.select()
 el('copy').onclick = async () => {

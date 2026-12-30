@@ -1,4 +1,5 @@
 import * as T from 'three'
+import stats from '../../shared/units.json'
 import type { Role, Side } from '../../shared/protocol.ts'
 import { banners, gold, iron, Shapes, steel } from './shapes.ts'
 
@@ -9,6 +10,87 @@ const mail = '#7b879d'
 function body(role: Role, side: Side) {
   const m = new Shapes()
   const flag = banners[side]
+  if (role === 'warden') {
+    const stone = '#655d6b', veins = '#9cffff'
+    m.rock([0, 1.3, 0], [0.75, 0.88, 0.56], stone)
+    m.rock([0, 1.44, 0.42], [0.39, 0.44, 0.16], flag.main)
+    m.rock([0, 1.44, 0.55], [0.15, 0.28, 0.09], veins, [0, 0, 0], true)
+    m.rock([0, 2.06, 0.08], [0.47, 0.43, 0.41], '#928990')
+    m.box([0, 2.05, 0.43], [0.53, 0.083, 0.07], veins)
+    for (const sign of [-1, 1]) {
+      m.rock([0.74 * sign, 1.67, -0.06], [0.44, 0.47, 0.54], flag.main)
+      m.rock([0.83 * sign, 1.95, -0.09], [0.26, 0.43, 0.21], flag.light, [0, 0, -0.34 * sign], true)
+      m.rock([0.88 * sign, 1.2, 0.24], [0.31, 0.23, 0.31], veins)
+      m.rock([0.86 * sign, 0.93, 0.38], [0.4, 0.47, 0.43], stone)
+      m.rock([0.27 * sign, 0.45, 0.08], [0.33, 0.47, 0.45], '#796e7b')
+    }
+    return m.mesh()
+  }
+  if (role === 'siege') {
+    for (const sign of [-1, 1]) {
+      for (const end of [-1, 1]) {
+        m.pillar([sign * 0.71, 0.47, end * 0.63], 0.44, 0.44, 0.21, iron, 10, [0, 0, 1.57])
+        m.pillar([sign * 0.84, 0.47, end * 0.63], 0.23, 0.23, 0.09, gold, 8, [0, 0, 1.57])
+      }
+      m.box([sign * 0.5, 0.68, 0], [0.3, 0.36, 2.16], '#a45a31')
+      m.box([sign * 0.45, 1.05, 0.04], [0.26, 1.46, 0.28], flag.main, [0.36, 0, 0])
+    }
+    m.box([0, 0.63, 0], [1.55, 0.32, 0.99], leather)
+    m.box([0, 1.33, -0.14], [0.23, 2.26, 0.28], gold, [-0.64, 0, 0])
+    m.pillar([0, 2.12, -0.77], 0.56, 0.27, 0.52, flag.main)
+    m.rock([0, 2.44, -0.77], [0.46, 0.43, 0.46], '#6a6674')
+    return m.mesh()
+  }
+  if (role === 'scout') {
+    m.rock([0, 1.24, 0], [0.42, 0.39, 0.88], flag.main)
+    m.rock([0, 1.58, 0.48], [0.37, 0.43, 0.42], steel)
+    m.rock([0, 1.52, 0.84], [0.22, 0.16, 0.35], gold, [0, 0, 0], true)
+    for (const sign of [-1, 1]) {
+      m.rock([0.21 * sign, 1.67, 0.76], [0.06, 0.06, 0.06], shadow)
+      m.rock([0.68 * sign, 1.36, 0], [0.69, 0.19, 0.6], flag.main, [0, 0.26 * sign, 0.35 * sign])
+      for (let j = 0; j < 4; j++) m.rock([(1.26 - 0.17 * j) * sign, 1.58 - j * 0.09, 0.07 - j * 0.24],
+        [0.56, 0.09, 0.17], j === 1 ? gold : flag.light, [0, 0.57 * sign, 0.3 * sign])
+      m.rock([0.2 * sign, 1.18, -0.85], [0.21, 0.09, 0.63], flag.dark, [0, -0.34 * sign, 0])
+    }
+    return m.mesh()
+  }
+  if (role === 'knight') {
+    const coat = '#965538'
+    m.rock([0, 1, 0], [0.51, 0.46, 1], coat)
+    m.rock([0, 1.42, 0.73], [0.31, 0.54, 0.34], coat, [0.44, 0, 0])
+    m.rock([0, 1.68, 1.02], [0.33, 0.26, 0.49], coat)
+    m.box([0, 1.65, 1.24], [0.58, 0.37, 0.08], leather)
+    for (const side of [-1, 1]) {
+      m.box([0.17 * side, 1.95, 0.81], [0.1, 0.24, 0.11], coat)
+      m.rock([0.41 * side, 1.24, 0], [0.15, 0.39, 0.53], flag.main)
+      m.rock([0.28 * side, 1.76, 1.02], [0.06, 0.06, 0.05], shadow)
+    }
+    m.pillar([0, 1.67, -0.14], 0.39, 0.32, 0.72, flag.main)
+    m.rock([0, 2.21, -0.13], [0.39, 0.42, 0.38], steel)
+    m.box([0, 2.21, 0.22], [0.54, 0.09, 0.06], iron)
+    m.rock([0, 2.6, -0.17], [0.12, 0.22, 0.42], flag.main)
+    m.rock([-0.51, 1.72, 0.05], [0.35, 0.5, 0.21], gold)
+    m.box([0.55, 1.74, 0.48], [0.1, 2.63, 0.12], leather, [0.79, 0, 0])
+    m.pillar([0.55, 2.67, 1.41], 0, 0.16, 0.5, steel, 5, [0.79, 0, 0])
+    return m.mesh()
+  }
+  if (role === 'healer' || role === 'mage') {
+    const heal = role === 'healer', cloth = heal ? '#f8f5ce' : '#503485', crystal = heal ? '#62f7b2' : '#70e6ff'
+    m.pillar([0, 0.95, 0], 0.38, 0.61, 1.29, cloth)
+    m.pillar([0, 1.29, 0], 0.5, 0.39, 0.55, flag.main)
+    m.pillar([0, 0.99, 0], 0.45, 0.45, 0.14, gold)
+    m.rock([0, 1.83, 0], [0.49, 0.55, 0.52], cloth)
+    m.rock([0, 1.79, 0.22], [0.39, 0.41, 0.39], shadow)
+    for (const sign of [-1, 1]) {
+      m.box([sign * 0.14, 1.86, 0.58], [0.1, 0.06, 0.05], crystal)
+      m.rock([sign * 0.49, 1.32, 0.15], [0.24, 0.37, 0.24], flag.light)
+      if (heal) m.box([-0.48, 1.58, 0.51], [0.12, 0.59, 0.13], crystal, [0, 0, sign * Math.PI / 2])
+    }
+    if (!heal) m.pillar([0, 2.44, 0], 0.01, 0.71, 0.97, cloth)
+    m.box([0.7, 1.32, 0.45], [0.11, 2.42, 0.12], gold)
+    m.rock([0.7, 2.59, 0.46], [0.23, 0.35, 0.23], crystal, [0, 0, 0], true)
+    return m.mesh()
+  }
   if (role === 'worker') {
     m.pillar([0, 1.04, 0], 0.5, 0.43, 0.91, flag.main)
     m.box([0, 1.02, 0.36], [0.63, 0.76, 0.19], '#9a5532')
@@ -98,13 +180,19 @@ export function makeSoldier(role: Role, side: Side) {
   const root = new T.Group()
   const trunk = body(role, side)
   const leg = new Shapes()
-  leg.box([0, -0.24, 0], [0.29, 0.55, 0.3], iron)
-  leg.box([0, -0.51, 0.048], [0.307, 0.26, 0.43], '#35222a')
-  leg.box([0, -0.38, 0], [0.32, 0.09, 0.33], role === 'captain' ? gold : leather)
+  if (role === 'knight') {
+    leg.box([0, -0.31, 0.58], [0.22, 0.74, 0.22], '#743d25')
+    leg.box([0, -0.31, -0.58], [0.22, 0.74, 0.22], '#743d25')
+  } else {
+    leg.box([0, -0.24, 0], [0.29, 0.55, 0.3], iron)
+    leg.box([0, -0.51, 0.048], [0.307, 0.26, 0.43], '#35222a')
+    leg.box([0, -0.38, 0], [0.32, 0.09, 0.33], role === 'captain' ? gold : leather)
+  }
   const left = leg.mesh()
   const right = left.clone()
   left.position.set(-0.211, 0.66, 0)
   right.position.set(0.211, 0.66, 0)
+  if (role === 'scout' || role === 'siege') left.scale.setScalar(0), right.scale.setScalar(0)
   root.add(trunk, left, right)
   root.traverse(obj => { obj.castShadow = false })
   return root
@@ -121,7 +209,7 @@ export function portraits(renderer: T.WebGLRenderer, side: Side) {
   camera.lookAt(0, 1.67, 0)
   const results = {} as Record<Role, string>
   renderer.setSize(112, 112, false)
-  for (const role of ['captain', 'guard', 'archer', 'worker'] as const) {
+  for (const role of Object.keys(stats) as Role[]) {
     const model = makeSoldier(role, side)
     scene.add(model)
     renderer.render(scene, camera)

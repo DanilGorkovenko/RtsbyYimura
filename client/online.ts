@@ -33,6 +33,7 @@ export class OnlineConnection {
   private tick = 0
   private deadline = 0
   private resume = false
+  private final = false
 
   constructor(events: ConnectionEvents) {
     this.events = events
@@ -40,6 +41,7 @@ export class OnlineConnection {
 
   start(room = '') {
     const saved = room ? session(room) : undefined
+    this.final = false
     this.resume = !!saved
     this.active = { key: saved || randomKey(), instance: randomKey(), room }
     this.seq = this.revision = 0
@@ -67,12 +69,12 @@ export class OnlineConnection {
     if (!this.world || this.phase !== 'playing') return
     const elapsed = Math.min(1000, performance.now() - this.clock)
     this.world.advanceTo(this.tick + Math.floor(elapsed / STEP_MS))
-    this.events.message(this.world.snapshot())
+    if (this.world.battle.winner === undefined) this.events.message(this.world.snapshot())
   }
 
   private async exchange() {
     const auth = this.active
-    if (!auth || this.sending) return
+    if (!auth || this.sending || this.final) return
     this.sending = true
     const order = this.pending[0]
     const cmd = this.world ? order || { type: 'sync' } : { type: auth.room ? 'join' : 'create', resume: this.resume }
@@ -102,6 +104,7 @@ export class OnlineConnection {
     if (!this.world) return this.end('Не удалось загрузить карту.')
     this.clock = performance.now() - Math.min(180, (performance.now() - sent) / 2)
     this.tick = reply.tick
+    const confirmed = reply.checkpoint?.battle?.winner !== undefined
     this.world.advanceTo(reply.tick)
     if (first) {
       auth.room = reply.room
@@ -114,7 +117,13 @@ export class OnlineConnection {
     if (this.phase !== reply.phase) {
       this.phase = reply.phase
       this.events.message({ type: 'phase', phase: reply.phase, seconds: reply.seconds })
+      if (!confirmed && this.world.battle.winner === undefined) this.events.message(this.world.snapshot())
+    }
+    if (confirmed) {
+      this.final = true
+      clearInterval(this.renderTimer)
       this.events.message(this.world.snapshot())
+      return
     }
     if (reply.accepted) this.events.message({ type: 'accepted', target: reply.accepted })
     if (reply.error) this.events.message({ type: 'error', message: reply.error })
@@ -129,7 +138,7 @@ export class OnlineConnection {
     clearInterval(this.renderTimer)
     const auth = this.active
     if (auth?.room && this.world) {
-      if (!message) void post({ ...auth, type: 'leave' }, true).catch(() => {})
+      if (!message && !this.final) void post({ ...auth, type: 'leave' }, true).catch(() => {})
       session(auth.room, '')
     }
     this.active = this.world = this.phase = undefined

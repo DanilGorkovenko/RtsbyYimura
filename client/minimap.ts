@@ -68,6 +68,7 @@ export function minimap(canvas: HTMLCanvasElement, field: Battlefield, signal: A
     refreshTerrain()
     ctx.drawImage(terrain, 0, 0)
     for (const b of field.economy.buildings) {
+      if (!b.hp) continue
       const r = radius(b) * unit * 0.85
       const x = xPixel(b.x), z = zPixel(b.z)
       ctx.fillStyle = b.side ? '#c4393a' : '#2465cc'

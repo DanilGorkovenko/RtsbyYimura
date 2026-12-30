@@ -59,6 +59,11 @@
       <div title="Население и доступные места. Дом даёт 10 мест"><i data-lucide="wheat"></i><div><span>Население</span><strong id="food">9 / 12</strong></div></div>
       <div title="Доля добычи после содержания армии. До 50 жителей — 100%, до 80 — 70%, далее — 40%"><i data-lucide="scale"></i><div><span>Доход</span><strong id="upkeep">100%</strong></div></div>
     </section>
+    <section class="frame" id="war" aria-label="Главные крепости">
+      <button id="focus-own" title="К своей крепости"><i data-lucide="castle"></i><strong id="base-own">750</strong></button>
+      <span id="elapsed">0:00</span>
+      <button id="focus-foe" title="Показать главную крепость соперника"><strong id="base-foe">750</strong><i data-lucide="castle"></i></button>
+    </section>
     <nav class="tools">
       <button class="square help" title="Управление" aria-label="Управление"><i data-lucide="circle-help"></i></button>
       <button class="square fullscreen" title="На весь экран" aria-label="На весь экран"><i data-lucide="maximize"></i></button>
@@ -93,6 +98,17 @@
           <button id="construct" title="Выбрать постройку (B)"><i data-lucide="hammer"></i>Строить</button>
           <button id="fix" title="Чинить ближайшее повреждённое здание. 1 древесина на 20 прочности"><i data-lucide="wrench"></i>Ремонт</button>
         </div>
+        <div id="unit-info" hidden></div>
+        <div class="orders" id="combat">
+          <button id="attack" title="Атаковать цель или идти с боем (R)"><i data-lucide="target"></i>В бой</button>
+          <button id="hold" title="Бить врагов в радиусе атаки без преследования (F)"><i data-lucide="shield"></i>Держать</button>
+          <button id="patrol" title="Патруль между текущей и выбранной точкой (P)"><i data-lucide="route"></i>Патруль</button>
+          <button id="storm" title="Наступать к главной крепости врага, сражаясь по пути"><i data-lucide="swords"></i>Штурм</button>
+        </div>
+        <div class="orders" id="spell" hidden>
+          <button id="summon" title="Призыв длится 1 с. Страж защищает чародея 35 с и занимает одно место."><i data-lucide="shield"></i><span id="spell-text">Призвать стража · 48 маны</span><kbd>C</kbd></button>
+        </div>
+        <div id="target-tip" hidden></div>
         <div class="orders" id="movement">
           <button id="home" title="К выбранным бойцам (Пробел)"><i data-lucide="crosshair"></i><span id="home-label">К отряду</span></button>
           <button id="stop" title="Прервать приказ"><i data-lucide="hand"></i>Стоп<kbd>X</kbd></button>
@@ -112,9 +128,11 @@
         <div class="squad-top"><span id="structure-name"></span><span id="hp"></span></div>
         <div class="gauge"><div id="hp-bar"></div></div>
         <div id="description"></div>
+        <div id="training" hidden><div id="training-bar"></div></div>
+        <div id="recruits" hidden></div>
         <div class="orders" id="building-actions">
           <button id="hire"><i data-lucide="user-plus"></i>Нанять рабочего · 45</button>
-          <button id="untrain" title="Отменить наём последнего рабочего и вернуть 45 золота">Отмена найма</button>
+          <button id="untrain" title="Отменить последнего в очереди и вернуть ресурсы">Отмена найма</button>
           <button id="repair" title="1 древесина за 20 прочности"><i data-lucide="wrench"></i>Ремонт</button>
           <button id="resume">Достроить</button>
           <button id="refund" title="Вернуть 75% обоих ресурсов">Отменить · 75%</button>
@@ -126,6 +144,15 @@
     </section>
     <div class="hint frame"><i data-lucide="mouse"></i><span id="hint-text">ЛКМ · Выбор<br>ПКМ · Приказ</span></div>
   </main>
+  <div id="outcome" hidden role="dialog" aria-modal="true" aria-labelledby="result">
+    <section class="frame">
+      <i data-lucide="crown"></i>
+      <h2 id="result"></h2>
+      <div id="reason"></div>
+      <p><span id="tally"></span><br><span id="ruins"></span></p>
+      <button class="action primary" id="finish">В главное меню</button>
+    </section>
+  </div>
   <dialog id="demolish-dialog" class="frame">
     <h2>Снести здание?</h2>
     <p>Ресурсы за готовую постройку не возвращаются.</p>
@@ -149,6 +176,10 @@
       <dt>Выделить бойцов</dt><dd>ЛКМ или рамка</dd>
       <dt>Изменить группу</dt><dd>Shift + ЛКМ</dd>
       <dt>Выбрать один тип</dt><dd>Двойной щелчок</dd>
+      <dt>Атаковать бойца или здание</dt><dd>ПКМ по врагу</dd>
+      <dt>Следовать за союзником</dt><dd>ПКМ по союзнику</dd>
+      <dt>Идти с боем</dt><dd>R, затем ЛКМ</dd>
+      <dt>Держать позицию / патруль</dt><dd>F / P, затем точка</dd>
       <dt>Идти к точке</dt><dd>ПКМ</dd>
       <dt>Добавить точку маршрута</dt><dd>Shift + ПКМ</dd>
       <dt>Отряд / рабочие / крепость</dt><dd>Q / E / H</dd>
@@ -160,8 +191,10 @@
       <dt>Приблизить / отдалить</dt><dd>Колесо мыши</dd>
       <dt>К выбранному отряду</dt><dd>Пробел</dd>
     </dl>
+    <p>Для победы разрушьте главную крепость соперника. «Штурм» отправит выбранных бойцов к ней через вражеские ряды. «В бой» и щелчок по земле задают направление атаки. Для фокусировки урона выберите конкретного врага. Щёлкните по значку вражеской крепости под ресурсами, чтобы увидеть её.</p>
+    <p>Казармы готовят пехоту, рыцарей и лучников. В академии доступны чародеи и целители, в мастерской — катапульты и воздушные разведчики. Выделите готовое здание и нажмите на портрет для найма. Умения срабатывают автоматически. Каменного стража можно призвать вручную, выбрав чародея и нажав C. Призыв занимает одну секунду, оглушение и безмолвие его прерывают.</p>
     <p>Нажмите «Рабочие». Выберите один портрет или оставьте выделенной всю группу и нажмите «Золото» или «Лес». Рабочие доставят добычу на базу и вернутся к источнику. Значок на портрете показывает задание. «Строить» открывает чертежи. Нажмите на свободный участок или выберите здание для ремонта, найма и отмены стройки.</p>
-    <p>На сенсорном экране коснитесь бойца или портрета, затем земли. Сдвиньте карту пальцем. Для масштаба сведите или разведите два пальца.</p>
+    <p>На сенсорном экране коснитесь бойца или портрета, затем земли. Для атаки коснитесь врага или нажмите «В бой» и выберите цель. Сдвиньте карту пальцем. Для масштаба сведите или разведите два пальца.</p>
   </dialog>
   <dialog id="exit-dialog" class="frame">
     <h2>Выйти из комнаты?</h2>

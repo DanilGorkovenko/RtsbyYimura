@@ -1,5 +1,5 @@
 import { Simulation } from '../server/simulation.ts'
-import { STEP_MS, type Action, type Phase } from '../shared/protocol.ts'
+import { STEP_MS, type Action, type Phase, type LobbyCommand } from '../shared/protocol.ts'
 import type { OnlineReply } from '../shared/online.ts'
 import { session, type ConnectionEvents } from './connection.ts'
 
@@ -16,7 +16,7 @@ async function post(data: object, keepalive = false) {
   return await response.json() as OnlineReply
 }
 
-type Order = Action & { seq: number }
+type Order = (Action | LobbyCommand) & { seq: number }
 
 export class OnlineConnection {
   private events: ConnectionEvents
@@ -50,8 +50,9 @@ export class OnlineConnection {
     void this.exchange()
   }
 
-  send(action: Action) {
-    if (!this.active || this.phase !== 'playing') return
+  send(action: Action | LobbyCommand) {
+    const lobby = action.type === 'launch' || action.type === 'ready'
+    if (!this.active || this.phase !== (lobby ? 'waiting' : 'playing')) return
     if (this.pending.length >= 16) {
       this.events.message({ type: 'error', message: 'Дождитесь доставки предыдущих приказов.' })
       return
@@ -114,10 +115,10 @@ export class OnlineConnection {
       this.events.message({ type: 'welcome', room: auth.room, token: auth.key, side: reply.side, roster })
       if (this.active !== auth) return
     }
-    if (this.phase !== reply.phase) {
+    if (this.phase !== reply.phase || reply.lobby) {
       this.phase = reply.phase
-      this.events.message({ type: 'phase', phase: reply.phase, seconds: reply.seconds })
-      if (!confirmed && this.world.battle.winner === undefined) this.events.message(this.world.snapshot())
+      this.events.message({ type: 'phase', phase: reply.phase, seconds: reply.seconds, lobby: reply.lobby })
+      if (!reply.lobby && !confirmed && this.world.battle.winner === undefined) this.events.message(this.world.snapshot())
     }
     if (confirmed) {
       this.final = true
@@ -128,7 +129,7 @@ export class OnlineConnection {
     if (reply.accepted) this.events.message({ type: 'accepted', target: reply.accepted })
     if (reply.error) this.events.message({ type: 'error', message: reply.error })
     this.sending = false
-    const cadence = this.phase === 'playing' ? 320 : 1100
+    const cadence = this.phase === 'playing' ? 320 : 680
     const delay = this.pending.length ? 0 : Math.max(75, cadence - (performance.now() - sent))
     this.timer = window.setTimeout(() => void this.exchange(), delay)
   }

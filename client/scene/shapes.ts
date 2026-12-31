@@ -73,7 +73,8 @@ export class Shapes {
 
 export const banners = [
   { dark: '#152f70', main: '#1762df', light: '#61caff' },
-  { dark: '#801e34', main: '#df2939', light: '#ff8153' }
+  { dark: '#801e34', main: '#df2939', light: '#ff8153' },
+  { dark: '#362649', main: '#945ebb', light: '#ccfc84' }
 ]
 export const gold = '#ffbf4e'
 export const steel = '#e4e8ec'

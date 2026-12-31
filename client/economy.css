@@ -95,7 +95,6 @@
   #players .lucide { height: 14px; width: 14px }
   #map-frame { width: 105px; bottom: 202px }
   #match[data-phase=waiting] #map-frame, #match[data-phase=waiting] #players { display: none }
-  #invite { left: 50%; transform: translate(-50%,-50%); top: 55%; max-height: calc(100% - 100px) }
   #command .orders button { padding-inline: 3px }
 }
 @media (max-width: 390px) {

@@ -14,6 +14,7 @@ const MAX_IDLE_MS = 30 * 60_000
 type Seat = { token: string; socket?: WebSocket; until?: number }
 type Room = {
   code: string
+  ready?: boolean
   seats: Seat[]
   simulation: Simulation
   activity: number
@@ -44,7 +45,7 @@ export function createLobby(graceMs = 90_000) {
       code = Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
     } while (rooms.has(code))
     const room: Room = {
-      code, seats: [], simulation: new Simulation(), activity: Date.now(), phase: 'waiting'
+      code, ready: false, seats: [], simulation: new Simulation(true), activity: Date.now(), phase: 'waiting'
     }
     rooms.set(code, room)
     return room
@@ -53,9 +54,10 @@ export function createLobby(graceMs = 90_000) {
   function update(room: Room) {
     const deadlines = room.seats.map(seat => seat.until ?? Infinity)
     const until = Math.min(...deadlines)
-    room.phase = Number.isFinite(until) ? 'paused' : room.seats.length === 2 ? 'playing' : 'waiting'
+    room.phase = Number.isFinite(until) ? 'paused' : room.seats.length === 2 && room.ready === undefined ? 'playing' : 'waiting'
     const seconds = room.phase === 'paused' ? Math.ceil((until - Date.now()) / 1000) : 0
-    broadcast(room, { type: 'phase', phase: room.phase, seconds })
+    const lobby = room.ready === undefined ? undefined : { players: room.seats.length, ready: room.ready }
+    broadcast(room, { type: 'phase', phase: room.phase, seconds, lobby })
     broadcast(room, room.simulation.snapshot())
   }
 
@@ -134,7 +136,27 @@ export function createLobby(graceMs = 90_000) {
         return
       }
       if (!seat || seat.socket !== socket || !rooms.has(room.code)) return
+      if (data.type === 'leave' && side === 1 && room.ready !== undefined) {
+        room.seats.pop()
+        room.ready = false
+        seat = undefined
+        socket.close()
+        return update(room)
+      }
       if (data.type === 'leave') return closeRoom(room, 'Игрок вышел из комнаты.')
+      if (data.type === 'ready' || data.type === 'launch') {
+        if (room.phase !== 'waiting' || room.seats.length !== 2 || room.ready === undefined)
+          return send(socket, { type: 'error', message: 'Нужны два игрока в лобби' })
+        if (data.type === 'ready') {
+          if (side !== 1 || typeof data.ready !== 'boolean') return send(socket, { type: 'error', message: 'Готовность отмечает гость' })
+          room.ready = data.ready
+        } else {
+          if (side !== 0 || !room.ready) return send(socket, { type: 'error', message: 'Создатель начинает матч после готовности гостя' })
+          delete room.ready
+        }
+        room.activity = Date.now()
+        return update(room)
+      }
       if (room.phase !== 'playing') return send(socket, { type: 'error', message: 'Ждём второго игрока' })
       const action = validateAction(data)
       if (!action) return send(socket, { type: 'error', message: 'Некорректный приказ' })

@@ -1,7 +1,7 @@
 import stats from '../../shared/units.json'
 import type { Feature } from './settlement.ts'
 import * as T from 'three'
-import type { Point, Role, Side } from '../../shared/protocol.ts'
+import type { Point, Role, Side, Faction } from '../../shared/protocol.ts'
 import { banners } from './shapes.ts'
 import { makeSoldier } from './soldier.ts'
 
@@ -97,7 +97,7 @@ export class Raster {
 }
 
 type Actor = {
-  group: T.Group; model: T.Group; soldier: { side: Side; role: Role }
+  group: T.Group; model: T.Group; soldier: { side: Faction; role: Role }
   ring: T.Mesh; stride: number; speed: number
 }
 

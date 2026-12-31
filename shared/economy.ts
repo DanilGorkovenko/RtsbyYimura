@@ -1,6 +1,6 @@
 import plans from './buildings.json' with { type: 'json' }
 import { BASE_X, HALF_DEPTH, HALF_WIDTH, WATER_WIDTH, distance, props, river } from './map.ts'
-import { STEP_MS, UNIT_RADIUS, type Point, type Role, type Side } from './protocol.ts'
+import { STEP_MS, UNIT_RADIUS, type Point, type Role, type Side, type Faction } from './protocol.ts'
 
 export { plans }
 export type Kind = keyof typeof plans
@@ -39,9 +39,9 @@ export function initialEconomy(): Economy {
   }
 }
 
-export function supply(eco: Economy, units: { side: Side; hp?: number; casting?: number }[], side: Side) {
+export function supply(eco: Economy, units: { side: Faction; hp?: number; casting?: number; hero?: { revival?: number } }[], side: Side) {
   const used = units.filter(u => u.side === side && u.hp !== 0).length
-  let limit = 0, pending = units.filter(u => u.side === side && u.hp !== 0 && u.casting).length
+  let limit = 0, pending = units.filter(u => u.side === side && (u.hp !== 0 && u.casting || u.hero?.revival)).length
   for (const b of eco.buildings) {
     if (!b.hp || b.side !== side || !complete(b)) continue
     limit += plans[b.kind].supply

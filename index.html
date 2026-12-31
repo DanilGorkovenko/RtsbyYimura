@@ -45,6 +45,33 @@
     <div class="network" id="network"><span></span><output>Проверка связи</output></div>
     <button class="square fullscreen" title="На весь экран" aria-label="На весь экран"><i data-lucide="maximize"></i></button>
   </main>
+  <main id="lobby" hidden aria-label="Лобби">
+    <section class="frame" id="hall">
+      <header><div><div class="eyebrow">Рубеж Зари　◆　1 × 1</div><h2>Лобби</h2></div>
+        <button id="quit-lobby"><i data-lucide="log-out"></i>Выйти</button></header>
+      <div class="lobby-grid">
+        <div class="lobby-map">
+          <canvas id="chart" width="600" height="380" aria-label="Схема карты"></canvas>
+          <h3>Янтарный брод</h3>
+          <div>Малая карта · 3 переправы · 8 лагерей</div>
+        </div>
+        <section class="lobby-party" aria-label="Участники">
+          <div class="party-title">Игроки <span id="party-count"></span></div>
+          <div class="party-row"><i data-lucide="shield"></i><div>Лазурная стража<small id="host-role"></small></div><b>В лобби</b></div>
+          <div class="party-row red"><i data-lucide="shield"></i><div>Алый дозор<small id="guest-role"></small></div><b id="guest-state"></b></div>
+          <div id="lobby-note" role="status"></div>
+          <button class="action primary" id="ready" hidden>Готов</button>
+          <button class="action primary" id="launch" disabled><i data-lucide="swords"></i>Начать матч</button>
+        </section>
+      </div>
+      <section id="share-room">
+        <div class="code">Код лобби <strong id="room"></strong></div>
+        <div id="invite"><input id="link" readonly aria-label="Ссылка на комнату">
+        <button class="secondary" id="copy"><i data-lucide="copy"></i><span>Скопировать ссылку</span></button></div>
+        <div id="lan-note" hidden></div>
+      </section>
+    </section>
+  </main>
   <main id="match" hidden>
     <canvas id="world" aria-label="Игровая карта"></canvas>
     <canvas id="indicators" aria-hidden="true"></canvas>
@@ -53,6 +80,11 @@
       <div class="you"><i data-lucide="shield"></i><span id="side"></span></div>
       <div class="them"><i data-lucide="shield"></i><span id="enemy"></span></div>
     </section>
+    <aside id="heroes-hud" class="frame" aria-label="Герои и лагеря">
+      <button id="altar" title="Выбрать или воскресить героя"><i data-lucide="crown"></i><span>Алтарь героев<small id="altar-extra">Первый герой бесплатно</small></span></button>
+      <div id="hero-list"></div>
+      <button id="hunt" title="Лагеря нейтральных существ"><i data-lucide="target"></i>Лагеря</button>
+    </aside>
     <section id="resources" class="frame" aria-label="Ресурсы базы">
       <div title="Золото из шахт"><i data-lucide="coins"></i><div><span>Золото</span><strong id="gold">320</strong></div></div>
       <div title="Древесина из леса"><i data-lucide="logs"></i><div><span>Древесина</span><strong id="wood">180</strong></div></div>
@@ -69,15 +101,6 @@
       <button class="square fullscreen" title="На весь экран" aria-label="На весь экран"><i data-lucide="maximize"></i></button>
       <button class="square" id="exit" title="Выйти из комнаты" aria-label="Выйти из комнаты"><i data-lucide="log-out"></i></button>
     </nav>
-    <aside class="frame" id="invite" hidden>
-      <div class="eyebrow"><span class="glow"></span>В комнате 1 / 2</div>
-      <h2>Ждём соперника</h2>
-      <p>Отправьте ссылку второму игроку. Когда он войдёт, можно будет управлять отрядами и развивать базу.</p>
-      <input id="link" readonly aria-label="Ссылка на комнату">
-      <button class="action primary" id="copy"><i data-lucide="copy"></i><span>Скопировать ссылку</span></button>
-      <div class="code">Код комнаты <strong id="room"></strong></div>
-      <p class="local" id="lan-note" hidden></p>
-    </aside>
     <div id="pause" class="frame" hidden role="status"><span></span><button class="text-btn" id="back">Выйти</button></div>
     <div class="frame" id="map-frame"><canvas id="minimap" title="Переместить камеру" aria-label="Мини-карта"></canvas><span id="map-name"></span></div>
     <section class="frame" id="command" aria-label="Команды">
@@ -98,6 +121,16 @@
           <button id="construct" title="Выбрать постройку (B)"><i data-lucide="hammer"></i>Строить</button>
           <button id="fix" title="Чинить ближайшее повреждённое здание. 1 древесина на 20 прочности"><i data-lucide="wrench"></i>Ремонт</button>
         </div>
+        <section id="hero-panel" hidden>
+          <div id="hero-identity">
+            <img id="hero-face" alt="">
+            <div><div id="hero-name"></div><div id="hero-numbers"></div><div id="hero-xp"><div></div></div></div>
+            <button id="details" title="Характеристики и умения героя" aria-label="Характеристики героя"><i data-lucide="circle-help"></i></button>
+          </div>
+          <div id="talents"></div>
+          <div id="hero-bag"><div id="slots"></div><button id="shop" title="Торговля на рынке"><i data-lucide="scale"></i>Лавка</button></div>
+          <button id="take" hidden></button>
+        </section>
         <div id="unit-info" hidden></div>
         <div class="orders" id="combat">
           <button id="attack" title="Атаковать цель или идти с боем (R)"><i data-lucide="target"></i>В бой</button>
@@ -131,6 +164,8 @@
         <div id="training" hidden><div id="training-bar"></div></div>
         <div id="recruits" hidden></div>
         <div class="orders" id="building-actions">
+          <button id="from-altar" hidden><i data-lucide="crown"></i>Алтарь</button>
+          <button id="from-market" hidden><i data-lucide="scale"></i>Лавка героев</button>
           <button id="hire"><i data-lucide="user-plus"></i>Нанять рабочего · 45</button>
           <button id="untrain" title="Отменить последнего в очереди и вернуть ресурсы">Отмена найма</button>
           <button id="repair" title="1 древесина за 20 прочности"><i data-lucide="wrench"></i>Ремонт</button>
@@ -144,12 +179,19 @@
     </section>
     <div class="hint frame"><i data-lucide="mouse"></i><span id="hint-text">ЛКМ · Выбор<br>ПКМ · Приказ</span></div>
   </main>
+  <dialog id="book" class="frame" aria-labelledby="book-title">
+    <button class="close" aria-label="Закрыть"><i data-lucide="x"></i></button>
+    <div id="book-top" class="eyebrow"></div>
+    <h2 id="book-title"></h2>
+    <p id="book-tip"></p>
+    <div id="book-grid"></div>
+  </dialog>
   <div id="outcome" hidden role="dialog" aria-modal="true" aria-labelledby="result">
     <section class="frame">
       <i data-lucide="crown"></i>
       <h2 id="result"></h2>
       <div id="reason"></div>
-      <p><span id="tally"></span><br><span id="ruins"></span></p>
+      <p><span id="tally"></span><br><span id="ruins"></span><br><span id="renown"></span></p>
       <button class="action primary" id="finish">В главное меню</button>
     </section>
   </div>
@@ -191,6 +233,8 @@
       <dt>Приблизить / отдалить</dt><dd>Колесо мыши</dd>
       <dt>К выбранному отряду</dt><dd>Пробел</dd>
     </dl>
+    <p>В алтаре выберите первого героя бесплатно. Нажмите плюс над умением, чтобы его изучить, затем значок умения для применения. Большинство атак поражают текущую или ближайшую цель. Для скачка выберите точку на карте.</p>
+    <p>Выделите армию клавишей Q и откройте «Лагеря». Побеждайте монстров рядом с героем. Клавиши F1–F3 возвращают к героям, нажатие на предмет открывает его действия. Для торговли нужен рынок рядом.</p>
     <p>Для победы разрушьте главную крепость соперника. «Штурм» отправит выбранных бойцов к ней через вражеские ряды. «В бой» и щелчок по земле задают направление атаки. Для фокусировки урона выберите конкретного врага. Щёлкните по значку вражеской крепости под ресурсами, чтобы увидеть её.</p>
     <p>Казармы готовят пехоту, рыцарей и лучников. В академии доступны чародеи и целители, в мастерской — катапульты и воздушные разведчики. Выделите готовое здание и нажмите на портрет для найма. Умения срабатывают автоматически. Каменного стража можно призвать вручную, выбрав чародея и нажав C. Призыв занимает одну секунду, оглушение и безмолвие его прерывают.</p>
     <p>Нажмите «Рабочие». Выберите один портрет или оставьте выделенной всю группу и нажмите «Золото» или «Лес». Рабочие доставят добычу на базу и вернутся к источнику. Значок на портрете показывает задание. «Строить» открывает чертежи. Нажмите на свободный участок или выберите здание для ремонта, найма и отмены стройки.</p>

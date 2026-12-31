@@ -1,3 +1,4 @@
+import { adventure, initCamps, runAdventure } from './adventure.ts'
 import { canHit, endCombatTick, fight, getTarget, startCombatTick } from './combat.ts'
 import { alive, newBattle, point, troops, vitals, type Order, type Vitals } from '../shared/combat.ts'
 import abilities from '../shared/abilities.json' with { type: 'json' }
@@ -67,7 +68,7 @@ function advance(unit: Unit, units: Unit[], nav: Navigation, tick: number) {
   }
 }
 
-function recruit(unit: Soldier): Unit {
+export function recruit(unit: Soldier): Unit {
   return { ...unit, ...vitals(unit.role), path: [], orders: [], stalled: 0, retries: 0, closest: Infinity }
 }
 
@@ -93,12 +94,16 @@ export class Simulation {
   #grid?: Navigation
   get nav() { return this.#grid ??= navigation(this.economy) }
 
+  constructor(withCamps = false) {
+    if (withCamps) initCamps(this)
+  }
+
   // Checkpoints come from authoritative storage, never from a player.
   static restore(checkpoint: Checkpoint) {
     const world = new Simulation()
     world.tick = checkpoint.tick
     world.units = checkpoint.units
-    world.battle = checkpoint.battle ?? newBattle()
+    world.battle = { ...newBattle(), ...checkpoint.battle }
     world.battle.tick = checkpoint.tick
     for (const u of world.units) if (u.hp === undefined) Object.assign(u, vitals(u.role))
     world.economy = checkpoint.economy ?? initialEconomy()
@@ -150,6 +155,7 @@ export class Simulation {
 
   command(side: Side, action: Action): Point | undefined {
     if (this.battle.winner !== undefined) throw new Error('Матч завершён')
+    if (action.type === 'hireHero' || 'hero' in action) return adventure(this, side, action)
     if (!('ids' in action)) {
       this.manage(side, action)
       return
@@ -272,7 +278,7 @@ export class Simulation {
     return building
   }
 
-  private manage(side: Side, action: Exclude<Action, { ids: number[] }>) {
+  private manage(side: Side, action: Exclude<Action, { ids: number[] } | { hero: number } | { type: 'hireHero' }>) {
     const eco = this.economy
     const b = this.owned(side, action.building)
     const spec = plans[b.kind]
@@ -361,6 +367,7 @@ export class Simulation {
   }
 
   private gather(u: Unit, job: Job) {
+    if (u.side === 2) return
     const eco = this.economy
     if (u.cargo) {
       const kind = u.cargo.type
@@ -391,6 +398,7 @@ export class Simulation {
   }
 
   private work(u: Unit, job: Job) {
+    if (u.side === 2) return
     if (job.task === 'gather') return this.gather(u, job)
     const eco = this.economy
     const b = eco.buildings.find(b => b.id === job.id)
@@ -419,6 +427,7 @@ export class Simulation {
   }
 
   private summon(mage: Unit) {
+    if (mage.side === 2) return
     delete mage.casting
     const { used, limit } = supply(this.economy, this.units, mage.side)
     if (used >= limit) return
@@ -436,6 +445,7 @@ export class Simulation {
     if (this.battle.winner !== undefined) return
     this.tick++
     startCombatTick(this)
+    runAdventure(this)
     for (const b of this.economy.buildings) {
       const role = b.recruits?.[0] ?? 'worker'
       if (!b.hp || !b.queue || ++b.training < stats[role].seconds * 1000 / STEP_MS) continue
@@ -460,7 +470,7 @@ export class Simulation {
       else fight(this, u)
       if (u.path.length) {
         advance(u, this.units, this.nav, this.tick)
-        if (!u.path.length && !u.job && !u.order && !u.orders.length && !u.focus && u.role !== 'worker') u.order = { mode: 'hold' }
+        if (!u.path.length && !u.job && !u.order && !u.orders.length && !u.focus && u.side !== 2 && u.role !== 'worker') u.order = { mode: 'hold' }
       }
       if (!u.path.length && !u.job && !u.focus && !u.order && u.orders.length) this.finishOrder(u)
     }

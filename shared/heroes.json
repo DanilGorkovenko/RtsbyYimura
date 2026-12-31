@@ -1,0 +1,10 @@
+{
+  "bastion": {"title": "Танк", "attr": [24, 11, 13], "main": 0, "skills": ["wall", "quake", "fort", "dawn"], "color": "#f6b54d"},
+  "tempest": {"title": "Маг", "attr": [12, 14, 26], "main": 2, "skills": ["fire", "bolt", "step", "storm"], "color": "#89e8ff"},
+  "shade": {"title": "Ассасин", "attr": [15, 24, 13], "main": 1, "skills": ["veil", "venom", "dance", "execution"], "color": "#d884fa"},
+  "binder": {"title": "Призыватель", "attr": [17, 11, 23], "main": 2, "skills": ["stone", "thorn", "grove", "pack"], "color": "#89d967"},
+  "oracle": {"title": "Целитель", "attr": [14, 13, 25], "main": 2, "skills": ["grace", "ward", "well", "return"], "color": "#72e8b8"},
+  "blade": {"title": "Воин", "attr": [22, 18, 11], "main": 0, "skills": ["wave", "cry", "drain", "whirl"], "color": "#ff8751"},
+  "ranger": {"title": "Стрелок", "attr": [14, 25, 13], "main": 1, "skills": ["pierce", "snare", "eagle", "rain"], "color": "#ffd763"},
+  "herald": {"title": "Поддержка", "attr": [17, 14, 21], "main": 2, "skills": ["song", "hex", "bell", "oath"], "color": "#b5b3ff"}
+}

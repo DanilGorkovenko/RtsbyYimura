@@ -16,7 +16,7 @@ type Seat = {
   key: string; instance: string; seen: number; seq: number; accepted?: Point
   windowStart: number; count: number
 }
-type Room = { seats: Seat[]; world: Checkpoint; at: number; activity: number; ended?: boolean }
+type Room = { ready?: boolean; seats: Seat[]; world: Checkpoint; at: number; activity: number; ended?: boolean }
 type Packet = Record<string, unknown>
 
 function deadline(room: Room) {
@@ -28,7 +28,7 @@ function expires(room: Room) {
 }
 
 function phaseOf(room: Room, now: number): Phase {
-  return now >= deadline(room) ? 'paused' : room.seats.length === 2 ? 'playing' : 'waiting'
+  return now >= deadline(room) ? 'paused' : room.seats.length === 2 && room.ready === undefined ? 'playing' : 'waiting'
 }
 
 // A stored checkpoint plus server time defines the entire match between orders.
@@ -36,13 +36,14 @@ function phaseOf(room: Room, now: number): Phase {
 function tickAt(room: Room, now: number) {
   if (room.world.battle?.winner !== undefined) return room.world.tick
   const until = Math.min(now, deadline(room))
-  const elapsed = room.seats.length === 2 ? Math.max(0, until - room.at) : 0
+  const elapsed = room.seats.length === 2 && room.ready === undefined ? Math.max(0, until - room.at) : 0
   return room.world.tick + Math.floor(elapsed / STEP_MS)
 }
 
 function reply(code: string, room: Room, side: Side, now: number, revision: number, data: Packet): OnlineReply {
   const phase = phaseOf(room, now)
   return {
+    lobby: room.ready === undefined ? undefined : { players: room.seats.length, ready: room.ready },
     room: code, side, phase, revision, tick: tickAt(room, now),
     seconds: phase === 'paused' ? Math.ceil((expires(room) - now) / 1000) : 0,
     checkpoint: data.revision === revision && data.type === 'sync' ? undefined : room.world
@@ -59,7 +60,7 @@ export async function exchange(db: Database, data: Packet, clock = Date.now): Pr
   if (type === 'create') {
     const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => ALPHABET[b % ALPHABET.length]).join('')
     const now = clock()
-    const room: Room = { seats: [seat(now)], at: now, world: new Simulation(), activity: now }
+    const room: Room = { ready: false, seats: [seat(now)], at: now, world: new Simulation(true), activity: now }
     if (!await store.create(code, JSON.stringify(room), expires(room), now)) {
       return { closed: 'Все комнаты заняты. Попробуйте позже.' }
     }
@@ -77,6 +78,11 @@ export async function exchange(db: Database, data: Packet, clock = Date.now): Pr
     const now = Math.max(clock(), room.at)
     if (now >= room.activity + IDLE) return { closed: 'Комната закрыта после 30 минут без приказов.' }
     if (now >= expires(room)) return { closed: 'Время на переподключение истекло.' }
+    // Bring an unstarted invitation from v0.3 into the lobby. Never reset a live match.
+    if (room.ready === undefined && room.seats.length === 1 && !room.world.tick) {
+      room.ready = false
+      room.world = new Simulation(true)
+    }
     const before = phaseOf(room, now)
     const tick = tickAt(room, now)
     const found = room.seats.findIndex(player => player.key === key)
@@ -95,6 +101,12 @@ export async function exchange(db: Database, data: Packet, clock = Date.now): Pr
     if (room.world.battle?.winner !== undefined) {
       return { ...reply(code, room, side, now, row.revision, data), checkpoint: room.world, phase: 'playing' }
     }
+    if (type === 'leave' && room.ready !== undefined && side === 1) {
+      room.seats.pop()
+      room.ready = false
+      if (await store.update(code, row.revision, JSON.stringify(room), expires(room))) return { closed: LEFT }
+      continue
+    }
     if (type === 'leave') {
       // Keep a short tombstone so the other device can distinguish a deliberate exit.
       if (await store.update(code, row.revision, '{"ended":true}', now + 15_000)) return { closed: LEFT }
@@ -104,7 +116,18 @@ export async function exchange(db: Database, data: Packet, clock = Date.now): Pr
     if (type === 'sync' && now - player.seen < HEARTBEAT) return current()
     const world = Simulation.restore(structuredClone(room.world))
     let accepted: Point | undefined
-    if (type !== 'sync' && type !== 'join') {
+    if (type === 'ready' || type === 'launch') {
+      if (before !== 'waiting' || room.ready === undefined || room.seats.length !== 2)
+        return { ...current(), error: 'Нужны два игрока в лобби' }
+      if (type === 'ready') {
+        if (side !== 1 || typeof data.ready !== 'boolean') return { ...current(), error: 'Готовность отмечает гость' }
+        room.ready = data.ready
+      } else {
+        if (side !== 0 || !room.ready) return { ...current(), error: 'Создатель начинает матч после готовности гостя' }
+        delete room.ready
+      }
+      room.activity = now
+    } else if (type !== 'sync' && type !== 'join') {
       if (before !== 'playing') return { ...current(), error: 'Ждём второго игрока' }
       const action = validateAction(data)
       const seq = data.seq

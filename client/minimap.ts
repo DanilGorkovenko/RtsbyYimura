@@ -1,3 +1,4 @@
+import { campColor, camps, type Monster } from '../shared/rpg.ts'
 import { HALF_DEPTH, HALF_WIDTH, river, props, BRIDGES } from '../shared/map.ts'
 import { complete, radius } from '../shared/economy.ts'
 import type { Battlefield } from './scene/battlefield.ts'
@@ -77,7 +78,19 @@ export function minimap(canvas: HTMLCanvasElement, field: Battlefield, signal: A
       ctx.fillRect(x-r, z-r, 2*r, 2*r)
       ctx.strokeRect(x-r, z-r, 2*r, 2*r)
     }
+    for (const item of field.battle.drops) {
+      ctx.fillStyle = '#ffec95'
+      ctx.fillRect(xPixel(item.x)-4,zPixel(item.z)-4,8,8)
+    }
     for (const p of field.positions) {
+      const who = field.live[p.id]
+      if (who.side === 2 || who.hero) {
+        const x = xPixel(p.x), z = zPixel(p.z)
+        ctx.fillStyle = who.side === 2 ? campColor[camps[p.role as Monster].tier] : '#ffdf87'
+        ctx.beginPath(); ctx.arc(x,z,who.hero ? 9 : 6,0,Math.PI*2); ctx.fill()
+        ctx.lineWidth=1.4; ctx.strokeStyle = '#251c1a'; ctx.stroke()
+        if (!who.hero) continue
+      }
       ctx.fillStyle = p.side ? '#ff4147' : '#399bff'
       ctx.strokeStyle = field.selection.has(p.id) ? '#fff9ac' : '#251c1a'
       ctx.lineWidth = 1.8

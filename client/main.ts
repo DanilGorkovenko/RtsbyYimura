@@ -2,8 +2,10 @@ import {
   createIcons, createElement, Maximize, Minimize, CircleHelp, LogOut, Swords, Users, Link2,
   Keyboard, ArrowRight, Loader, Shield, Copy, Crosshair, Hand, Mouse, X, Logs, Coins, Wheat, Scale, Hammer, UserPlus, Pickaxe, Trees, Castle, Wrench, Target, Route, Flag, Crown
 } from 'lucide'
+import { trainDefender } from '../server/training.ts'
 import { Simulation } from '../server/simulation.ts'
 import { TEAMS, type Phase, type ServerMessage } from '../shared/protocol.ts'
+import { lobbyPanel } from './lobby.ts'
 import { MAP_NAME } from '../shared/map.ts'
 import { Battlefield } from './scene/battlefield.ts'
 import { controls } from './controls.ts'
@@ -20,6 +22,8 @@ const link = el('link') as HTMLInputElement
 const input = el('invite-input') as HTMLInputElement
 const menu = el('menu')
 const match = el('match')
+const lobby = el('lobby')
+let entry: Extract<ServerMessage, { type: 'welcome' }> | undefined
 const pause = el('pause')
 const status = el('network')
 const copyText = el('copy').querySelector('span')!
@@ -74,7 +78,7 @@ function showInvite(code: string) {
   const note = el('lan-note')
   if (import.meta.env.VITE_ONLINE && !local && !import.meta.env.DEV) {
     note.hidden = false
-    note.textContent = 'Можно играть из разных сетей. Оставьте эту вкладку открытой.'
+    note.textContent = 'Отправьте ссылку другу. Оставьте вкладку открытой.'
     return
   }
   note.hidden = !lan && !local
@@ -85,57 +89,66 @@ function showInvite(code: string) {
 function paused(text: string) {
   phase = 'paused'
   if (!el('outcome').hidden) return
-  el('invite').hidden = true
   pause.hidden = false
   pause.querySelector('span')!.textContent = text
 }
 
+function enterMap(data: Extract<ServerMessage, { type: 'welcome' }>) {
+  lobby.hidden = true
+  menu.hidden = true
+  match.hidden = false
+  match.dataset.side = String(data.side)
+  el('side').textContent = TEAMS[data.side] + ' · Вы'
+  el('map-name').textContent = MAP_NAME
+  try {
+    field = new Battlefield(el('world') as HTMLCanvasElement, data.roster, data.side)
+  } catch (e) {
+    console.error(e)
+    connection.end()
+    toast('Не удалось открыть карту. Обновите страницу или попробуйте другой браузер.', 8000)
+    return
+  }
+  controlsAbort = new AbortController()
+  const tick = controls(field, data.side, action => {
+    if (!el('outcome').hidden) return
+    if (practice) {
+      try {
+        const target = practice.command(0, action)
+        if (target) field?.mark(target)
+        onMessage(practice.snapshot())
+      } catch (error) { toast((error as Error).message) }
+    } else if (phase === 'playing') connection.send(action)
+    else toast(phase === 'waiting' ? 'Приказы станут доступны, когда войдёт соперник.' : 'Соединение прервано')
+  }, controlsAbort.signal, toast)
+  const animate = (now: number) => {
+    if (el('outcome').hidden) tick(now)
+    field!.draw(now, phase !== 'playing' || !el('outcome').hidden)
+    frame = requestAnimationFrame(animate)
+  }
+  frame = requestAnimationFrame(animate)
+}
+
 function onMessage(data: ServerMessage) {
   switch (data.type) {
-    case 'welcome': {
+    case 'welcome':
+      entry = data
       el('outcome').hidden = true
       fresh = true
-      if (field) return
-      showInvite(data.room)
-      menu.hidden = true
-      match.hidden = false
-      match.dataset.side = String(data.side)
-      el('side').textContent = TEAMS[data.side] + ' · Вы'
-      el('map-name').textContent = MAP_NAME
-      try {
-        field = new Battlefield(el('world') as HTMLCanvasElement, data.roster, data.side)
-      } catch (e) {
-        console.error(e)
-        connection.end()
-        toast('Не удалось открыть карту. Обновите страницу или попробуйте другой браузер.', 8000)
-        return
-      }
-      controlsAbort = new AbortController()
-      const tick = controls(field, data.side, action => {
-        if (!el('outcome').hidden) return
-        if (practice) {
-          try {
-            const target = practice.command(0, action)
-            if (target) field?.mark(target)
-            onMessage(practice.snapshot())
-          } catch (error) { toast((error as Error).message) }
-        } else if (phase === 'playing') connection.send(action)
-        else toast(phase === 'waiting' ? 'Приказы станут доступны, когда войдёт соперник.' : 'Соединение прервано')
-      }, controlsAbort.signal, toast)
-      const animate = (now: number) => {
-        if (el('outcome').hidden) tick(now)
-        field!.draw(now, phase !== 'playing' || !el('outcome').hidden)
-        frame = requestAnimationFrame(animate)
-      }
-      frame = requestAnimationFrame(animate)
-      break
-    }
+      if (!field && data.room) showInvite(data.room)
+      return
     case 'phase': {
       clearInterval(timer)
       const before = phase
       phase = data.phase
       pause.hidden = true
-      el('invite').hidden = phase !== 'waiting'
+      if (data.lobby && entry) {
+        menu.hidden = match.hidden = true
+        lobby.hidden = false
+        renderLobby(entry.side, data.lobby, phase === 'paused')
+        return
+      }
+      if (!field && entry) enterMap(entry)
+      if (!field) return
       match.dataset.phase = phase
       el('enemy').textContent = practice ? 'Тренировка' : phase === 'playing' ? TEAMS[1 - Number(match.dataset.side)] :
         phase === 'paused' ? 'Нет связи' : 'Ожидание'
@@ -145,7 +158,7 @@ function onMessage(data: ServerMessage) {
         countdown()
         timer = window.setInterval(countdown, 500)
       } else if (phase === 'playing' && before !== 'playing') {
-        toast(before === 'paused' ? 'Связь восстановлена' : 'Цель — разрушить главную крепость врага. Подготовьте подкрепление в казармах.', 4500)
+        toast(before === 'paused' ? 'Связь восстановлена' : 'Выберите героя в алтаре. Для победы разрушьте главную крепость врага.', 4500)
       }
       break
     }
@@ -164,6 +177,7 @@ function onMessage(data: ServerMessage) {
         el('tally').textContent = 'Врагов побеждено · ' + losses[them] + '    /    Потери · ' + losses[us]
         el('ruins').textContent = 'Зданий разрушено · ' + razed[them] + '    /    Время · ' + Math.floor(data.tick / 1200) +
           ':' + String(Math.floor(data.tick / 20) % 60).padStart(2, '0')
+        el('renown').textContent = 'Монстров убито · ' + data.battle.monsters[us] + '    /    Опыт героев · ' + data.battle.xp[us]
         el('toast').hidden = pause.hidden = true
         document.querySelectorAll('dialog[open]').forEach(d => (d as HTMLDialogElement).close())
         clearInterval(practiceTimer)
@@ -186,7 +200,10 @@ const connection = new Transport({
   message: onMessage,
   reconnect() {
     clearInterval(timer)
-    if (field) paused('Восстанавливаем соединение…')
+    if (!lobby.hidden) {
+      el('lobby-note').textContent = 'Восстанавливаем соединение…'
+      for (const id of ['launch', 'ready']) (el(id) as HTMLButtonElement).disabled = true
+    } else if (field) paused('Восстанавливаем соединение…')
     else loading('Повторное подключение…')
   },
   end(message) {
@@ -198,6 +215,8 @@ const connection = new Transport({
     controlsAbort?.abort()
     field?.dispose()
     field = undefined
+    entry = undefined
+    lobby.hidden = true
     phase = 'waiting'
     document.querySelectorAll('dialog[open]').forEach(d => (d as HTMLDialogElement).close())
     match.hidden = true
@@ -216,17 +235,21 @@ function start(code = '') {
   connection.start(code)
 }
 
+const renderLobby = lobbyPanel(command => connection.send(command))
+el('quit-lobby').onclick = () => connection.end()
 el('create').onclick = () => start()
 el('practice').onclick = () => {
   if (busy) return
   loading('Готовим тренировку…')
-  practice = new Simulation()
+  practice = new Simulation(true)
+  const defend = trainDefender(practice)
   onMessage({ type: 'welcome', roster: practice.units, room: '', token: '', side: 0 })
   if (!practice) return
   onMessage({ type: 'phase', phase: 'playing', seconds: 0 })
   onMessage(practice.snapshot())
   practiceTimer = window.setInterval(() => {
     if (!practice || document.hidden) return
+    if (practice.tick % 10 === 0) defend()
     practice.advanceTo(practice.tick + 2)
     onMessage(practice.snapshot())
   }, 100)

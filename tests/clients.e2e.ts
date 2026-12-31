@@ -61,11 +61,17 @@ test('players in two Chromium processes can meet at the bridge and reconnect', {
 
   await a.goto(url)
   await a.locator('#create').click()
-  await a.locator('#invite').waitFor()
+  await a.locator('#lobby').waitFor()
   const invite = new URL(await a.locator('#link').inputValue())
   assert.equal(invite.hash.slice(1), await a.locator('#room').textContent())
   // CI may have a LAN address even when the test HTTP server is loopback-only.
   await b.goto(url + '/' + invite.hash)
+  await b.locator('#lobby').waitFor()
+  assert.equal(await a.locator('#launch').isEnabled(), false)
+  assert.equal(await a.locator('#match').isVisible(), false)
+  assert.equal(await b.locator('#match').isVisible(), false)
+  await b.locator('#ready').click()
+  await a.locator('#launch').click()
   for (const [side, page] of [a, b].entries()) {
     await page.locator('#match[data-phase="playing"]').waitFor()
     assert.ok((await page.locator('#side').innerText()).includes(TEAMS[side]))
@@ -86,7 +92,7 @@ test('players in two Chromium processes can meet at the bridge and reconnect', {
   assert.deepEqual(guest.moves[0].sort((a, b) => a - b), [6, 7, 8, 9, 10, 11])
   await until(() => {
     for (const [tick, units] of host.frames) {
-      if (units.filter(u => u.role !== 'worker').every(u => Math.abs(u.x) < 6) && guest.frames.has(tick)) {
+      if (units.filter(u => u.side !== 2 && u.role !== 'worker').every(u => Math.abs(u.x) < 6) && guest.frames.has(tick)) {
         assert.deepEqual(guest.frames.get(tick), units)
         return true
       }

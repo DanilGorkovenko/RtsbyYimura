@@ -3,6 +3,8 @@
 @import './match.css';
 @import './economy.css';
 @import './combat.css';
+@import './lobby.css';
+@import './heroes.css';
 
 :root {
   font-family: 'Manrope Variable', Arial, sans-serif;

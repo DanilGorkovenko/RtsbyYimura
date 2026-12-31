@@ -1,0 +1,6 @@
+{
+  "wolf": {"tier": 0, "x": -16, "z": -14.5, "count": 2, "xp": 75, "gold": 30, "bonus": 45, "loot": ["life", "sword"], "skill": "Ядовитый укус"},
+  "brute": {"tier": 1, "x": -17, "z": 14.5, "count": 2, "xp": 130, "gold": 50, "bonus": 80, "loot": ["mail", "ring"], "skill": "Топот оглушает"},
+  "sentinel": {"tier": 2, "x": -6.5, "z": -16, "count": 2, "xp": 210, "gold": 80, "bonus": 130, "loot": ["sun", "prism"], "skill": "Каменный удар замедляет"},
+  "wyrm": {"tier": 3, "x": -25, "z": 7, "count": 1, "xp": 540, "gold": 190, "bonus": 220, "loot": ["crown"], "skill": "Огненное дыхание"}
+}

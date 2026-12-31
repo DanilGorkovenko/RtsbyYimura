@@ -1,6 +1,7 @@
 import type { Battlefield } from './scene/battlefield.ts'
 import type { Cursor } from './economyView.ts'
 import type { Point } from '../shared/protocol.ts'
+import { profile, camps, campColor, type Monster, items, tints } from '../shared/rpg.ts'
 import stats from '../shared/units.json'
 
 const tau = Math.PI * 2
@@ -29,14 +30,34 @@ export function battleLayer(field: Battlefield, ctx: CanvasRenderingContext2D) {
     const enemy = cursor && field.pick(cursor.x, cursor.y, true)
     ctx.save()
     ctx.lineCap = 'round'
+    for (const loot of field.battle.drops) {
+      const p = field.project(loot, 0.5 + 0.12 * Math.cos(now/350))
+      const item = items[loot.item]
+      arc(p,12,'#241623df')
+      label(p,'◆',tints[item.tier])
+      label({ x:p.x, y:p.y-19 },item.name,tints[item.tier])
+    }
     for (const u of field.live) {
-      if (!u.hp) continue
-      const s = stats[u.role]
+      if (!u.hp || u.veil && u.side !== field.side) continue
+      const s = profile(u)
       const height = s.flying ? 4.65 : 2.85 * s.scale
       const hovered = enemy?.id === u.id
       const wounded = u.hp < s.hp
       const p = field.project(u, height)
       if (p.x < -60 || p.y < -35 || p.x > ctx.canvas.clientWidth + 60 || p.y > ctx.canvas.clientHeight + 210) continue
+      if (u.hero || u.side === 2 || u.ward || u.fury && u.fury > tick) {
+        const ground = field.project(u,0.11)
+        const hue = u.side === 2 ? campColor[camps[u.role as Monster].tier] : u.ward ? '#7ce8ff' : u.veil ? '#ce92fe' : '#ffe480'
+        ctx.strokeStyle = hue
+        ctx.lineWidth = Math.max(1.25,scale*0.058)
+        ctx.beginPath()
+        ctx.ellipse(ground.x,ground.y,scale*1.05,scale*0.79,0,0,tau)
+        ctx.stroke()
+        if (u.ward) {
+          ctx.strokeStyle = '#aaf3ffbb'
+          ctx.beginPath(); ctx.arc(p.x,p.y + scale*0.97,scale*1.42,0,tau); ctx.stroke()
+        }
+      }
       const age = time - (u.swing ?? -99)
       if (age < 8 && age >= 0 && s.reach < 3) {
         const k = age / 8
@@ -53,7 +74,7 @@ export function battleLayer(field: Battlefield, ctx: CanvasRenderingContext2D) {
         ctx.stroke()
         ctx.restore()
       }
-      if (!hovered && !wounded && !u.casting && !u.focus && !field.selection.has(u.id)) continue
+      if (!u.hero && u.side !== 2 && !hovered && !wounded && !u.casting && !u.focus && !field.selection.has(u.id)) continue
       if (u.role === 'worker' && !wounded && !hovered && !u.focus) continue
       const width = Math.min(56, Math.max(20, scale * 1.23))
       const x = Math.round(p.x - width / 2), y = Math.round(p.y - 6)
@@ -65,9 +86,11 @@ export function battleLayer(field: Battlefield, ctx: CanvasRenderingContext2D) {
         ctx.fillStyle = '#70cafa'
         ctx.fillRect(x, y + 5, width * (u.mana ?? 0) / s.mana, 3)
       }
-      const status = u.casting ? 'Призыв' : (u.stun ?? 0) > tick ? 'Оглушение' : (u.poison ?? 0) > tick ? 'Яд' :
+      if (!hovered && u.hero) label({ x: p.x, y: p.y - 14 }, s.name + ' · ' + u.hero.level, '#ffe08b')
+      if (!hovered && u.side === 2) label({ x:p.x, y:p.y - 14 },s.name,campColor[camps[u.role as Monster].tier])
+      const status = u.veil ? 'Тень' : (u.fury ?? 0) > tick ? 'Клич' : u.casting ? 'Призыв' : (u.stun ?? 0) > tick ? 'Оглушение' : (u.poison ?? 0) > tick ? 'Яд' :
         (u.slow ?? 0) > tick ? 'Холод' : (u.silence ?? 0) > tick ? 'Безмолвие' : ''
-      if (hovered || status) label({ x: p.x, y: y - 11 }, hovered ? s.name + ' · ' + u.hp : status, hovered ? '#ffdfab' : '#d4f3ff')
+      if (hovered || status) label({ x: p.x, y: y - (!hovered && (u.hero || u.side === 2) ? 26 : 11) }, hovered ? s.name + ' · ' + u.hp : status, hovered ? '#ffdfab' : '#d4f3ff')
     }
     for (const shot of shots) {
       const t = Math.min(1, Math.max(0, (time - shot.start) / (shot.end - shot.start)))
@@ -112,6 +135,28 @@ export function battleLayer(field: Battlefield, ctx: CanvasRenderingContext2D) {
     for (const e of effects) {
       const k = (time - e.tick) / 16
       if (k < 0 || k >= 1) continue
+      if (e.kind === 'spell') {
+        const p = field.project(e,0.4), color = e.color || '#ffe69a'
+        ctx.save()
+        ctx.globalAlpha = 1-k
+        ctx.strokeStyle = color; ctx.lineWidth = 3
+        if (e.from) {
+          const a = field.project(e.from,1.8)
+          ctx.beginPath(); ctx.moveTo(a.x,a.y)
+          for (let i=1;i<8;i++) ctx.lineTo(blend(a.x,p.x,i/8),blend(a.y,p.y,i/8)+Math.sin(i*7.7)*6)
+          ctx.lineTo(p.x,p.y); ctx.stroke()
+        }
+        const r = Math.max(8,scale*(e.radius ?? 1.6)*Math.sqrt(k))
+        ctx.fillStyle = color+'30'
+        ctx.beginPath(); ctx.ellipse(p.x,p.y,r,r*0.74,0,0,tau); ctx.fill(); ctx.stroke()
+        for (let i=0;i<16;i++) {
+          const a = i*tau/16+k
+          arc({x:p.x+r*Math.cos(a), y:p.y+r*0.74*Math.sin(a)-k*35},3-k*2,color)
+        }
+        if (e.label) label({x:p.x,y:p.y-46-k*57},e.label,color)
+        ctx.restore()
+        continue
+      }
       const fall = e.kind === 'fall', ruin = e.kind === 'ruin'
       const area = e.kind === 'rock' || e.kind === 'frost'
       const critical = e.kind === 'critical'

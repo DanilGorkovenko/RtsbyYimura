@@ -1,0 +1,13 @@
+{
+  "life": {"name": "Эликсир жизни", "tier": 0, "gold": 40, "fx": "life", "value": 145, "info": "Лечит 145 здоровья", "icon": "heart"},
+  "mana": {"name": "Лунная вода", "tier": 0, "gold": 35, "fx": "mana", "value": 90, "info": "Восстанавливает 90 маны", "icon": "droplet"},
+  "sword": {"name": "Клинок дозора", "tier": 1, "gold": 95, "fx": "power", "value": 8, "info": "+8 к урону", "icon": "sword"},
+  "mail": {"name": "Кольчуга стражи", "tier": 1, "gold": 100, "fx": "armor", "value": 4, "info": "+4 к броне", "icon": "shield"},
+  "ring": {"name": "Кольцо рыси", "tier": 2, "gold": 140, "fx": "agi", "value": 8, "info": "+8 к ловкости", "icon": "circle-dot"},
+  "sun": {"name": "Амулет солнца", "tier": 2, "gold": 145, "fx": "str", "value": 9, "info": "+9 к силе", "icon": "sun"},
+  "scroll": {"name": "Свиток рассвета", "tier": 2, "gold": 120, "fx": "scroll", "value": 110, "info": "Лечит группу на 110 здоровья", "icon": "scroll-text"},
+  "stone": {"name": "Печать голема", "tier": 3, "gold": 170, "fx": "summon", "value": 1, "info": "Призывает стража на 35 с", "icon": "gem"},
+  "portal": {"name": "Руна возврата", "tier": 1, "gold": 70, "fx": "portal", "value": 1, "info": "Переносит героя к крепости", "icon": "orbit"},
+  "prism": {"name": "Призма луны", "tier": 3, "gold": 220, "fx": "int", "value": 15, "info": "+15 к интеллекту", "icon": "diamond"},
+  "crown": {"name": "Венец Затмения", "tier": 4, "gold": 460, "fx": "all", "value": 12, "info": "+12 ко всем характеристикам", "icon": "crown"}
+}

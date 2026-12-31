@@ -1,3 +1,5 @@
+import { heroPanel } from './heroPanel.ts'
+import { profile } from '../shared/rpg.ts'
 import { createElement, Coins, Logs, Hammer, Wrench } from 'lucide'
 import type { Action, Position, Side } from '../shared/protocol.ts'
 import { alive, armorNames, attackNames, troops, type Target } from '../shared/combat.ts'
@@ -46,6 +48,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
   let cardKey = '-'
   let workerMode = false
   let aim: 'assault' | 'patrol' | undefined
+  let blink: { hero: number; slot: number } | undefined
   let catalogue = ''
   const selected = field.selection
   const team = () => field.live.filter(p => p.side === ownSide && alive(p))
@@ -59,6 +62,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
   function clearModes() {
     preview = undefined
     aim = undefined
+    blink = undefined
     building = undefined
     plansOpen = touchPlace = false
     canvas.style.cursor = 'default'
@@ -187,6 +191,8 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
       button('untrain').title = 'Отменить наём · ' + stats[b.recruits?.at(-1) ?? 'worker'].name
     }
     text('description', label)
+    show('from-altar', b.id === ownSide)
+    show('from-market', market)
     show('hire', keep)
     show('untrain', b.queue > 0)
     show('repair', repair)
@@ -209,7 +215,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
     text('base-own', eco.buildings[ownSide].hp)
     text('base-foe', eco.buildings[1 - ownSide].hp)
     byId('war').classList.toggle('warning', eco.buildings[ownSide].hp < 280)
-    if (!selected.size) aim = undefined
+    if (!selected.size && (aim || blink)) clearModes()
     const food = supply(eco, field.live, ownSide)
     text('gold', stock.gold)
     text('wood', stock.wood)
@@ -231,6 +237,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
     const hint = !workerMode && !b ? 'ПКМ · Атака / ход\nR · Идти с боем' : preview ? 'ЛКМ · Поставить\nПКМ · Отменить' : workerMode && !b ?
       'ПКМ · Добывать\nB · Постройки' : 'ЛКМ · Выбор\nПКМ · Приказ'
     text('hint-text', hint)
+    legends.refresh()
     if (b) return showBuilding(b)
     if (plansOpen) {
       for (const el of byId('plans').querySelectorAll('button')) {
@@ -268,7 +275,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
         } else delete btn.dataset.job
       }
       const work = u.cargo ? 'Несёт ' + u.cargo.count + (u.cargo.type === 'wood' ? ' древесины' : ' золота') : job && jobs[job].text
-      const spec = stats[u.role]
+      const spec = profile(u)
       btn.style.setProperty('--health', (u.hp ?? spec.hp) / spec.hp * 100 + '%')
       btn.classList.toggle('wounded', u.hp !== undefined && u.hp < spec.hp)
       btn.title = spec.name + (work ? ' · ' + work : ' · ' + spec.info)
@@ -292,12 +299,17 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
         wait > 0 ? 'Страж · осталось ' + Math.ceil(wait / 20) + ' с' : full ? 'Страж · нужно 1 место' : 'Страж · нужно ' + price)
       button('summon').disabled = !ready || full
     }
-    show('target-tip', !!aim)
+    show('target-tip', !!aim || !!blink)
     for (const key of ['attack', 'patrol', 'storm', 'hold']) button(key).disabled = !selected.size
     button('attack').classList.toggle('armed', aim === 'assault')
     button('patrol').classList.toggle('armed', aim === 'patrol')
-    text('target-tip', aim === 'patrol' ? 'Укажите вторую точку патруля' : 'Выберите врага или точку на карте')
-    show('unit-info', !!first && !workerMode && selected.size === 1)
+    text('target-tip', blink ? 'Выберите место для скачка · ПКМ для отмены' : aim === 'patrol' ? 'Укажите вторую точку патруля' : 'Выберите врага или точку на карте')
+    const hero = first?.hero && selected.size === 1 ? first : undefined
+    show('roster', !hero)
+    show('hero-panel', !!hero)
+    byId('command').classList.toggle('legend', !!hero)
+    if (hero) legends.display(hero)
+    show('unit-info', !!first && !first.hero && !workerMode && selected.size === 1)
     if (first && selected.size === 1 && !workerMode) {
       const data = stats[first.role]
       text('unit-info', '♥ ' + (first.hp ?? data.hp) + ' / ' + data.hp + (data.mana ? '   ◆ ' + first.mana : '') +
@@ -320,6 +332,15 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
     } else text('home-label', 'К отряду')
   }
 
+  const legends = heroPanel(field, signal, issue, toast, id => {
+    select(id,false)
+    field.focus(field.live[id])
+  }, (hero, slot) => {
+    clearModes()
+    blink = { hero, slot }
+    canvas.style.cursor = 'crosshair'
+    update()
+  }, () => selectGroup(false))
   const catalog = byId('plans')
   catalog.replaceChildren()
   for (const kind of Object.keys(plans) as Kind[]) {
@@ -393,7 +414,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
     toast('Штурм главной крепости · Пробел перенесёт камеру к отряду')
   })
   function stop() {
-    if (aim) clearModes()
+    if (aim || blink) clearModes()
     if (selected.size) issue({ type: 'stop', ids: [...selected] })
   }
   function openBase() {
@@ -429,6 +450,10 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
   click('confirm-demolish', () => { confirm.close(); if (building !== undefined) issue({ type: 'demolish', building }) })
 
   function interaction(x: number, y: number, queue: boolean, right: boolean, touch: boolean) {
+    if (blink) {
+      if (!right) issue({type:'cast', ...blink, target: field.ground(x,y)})
+      clearModes(); update(); return
+    }
     if (preview) {
       if (right) { clearModes(); update(); return }
       preview.point = snapped(field.ground(x, y))
@@ -488,7 +513,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
     if (e.pointerType === 'mouse') {
       cursor = { x, y }
       if (preview) { preview.point = snapped(field.ground(x, y)); touchPlace = false }
-      canvas.style.cursor = preview || aim || field.pick(x, y, true) ? 'crosshair' : field.pick(x, y) || buildingAt(field, cursor) ||
+      canvas.style.cursor = preview || aim || blink || field.pick(x, y, true) ? 'crosshair' : field.pick(x, y) || buildingAt(field, cursor) ||
         (workerMode && resourceAt(field, cursor)) ? 'pointer' : 'default'
     }
     const last = pointers.get(e.pointerId)
@@ -545,6 +570,11 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
   window.addEventListener('resize', () => field.resize(), { signal })
   window.addEventListener('keydown', e => {
     if (document.querySelector('dialog[open]') || e.target instanceof HTMLInputElement) return
+    if (/^F[1-3]$/.test(e.code)) {
+      e.preventDefault()
+      legends.jump(Number(e.code.slice(1)) - 1)
+      return
+    }
     if (/^Digit[1-9]$/.test(e.code)) {
       e.preventDefault()
       if (e.ctrlKey) groups.set(e.code, [...selected])
@@ -568,7 +598,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
     if (e.code === 'KeyP' && !e.repeat) aiming('patrol')
     if (e.code === 'KeyF' && !e.repeat) hold()
     if (e.code === 'KeyX' && !e.repeat) stop()
-    if (e.code === 'Escape') { if (!aim && !preview && !plansOpen) selected.clear(); clearModes(); update() }
+    if (e.code === 'Escape') { if (!aim && !blink && !preview && !plansOpen) selected.clear(); clearModes(); update() }
   }, { signal })
   window.addEventListener('keyup', e => keys.delete(e.code), { signal })
   signal.addEventListener('abort', reset)

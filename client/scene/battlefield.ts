@@ -278,7 +278,7 @@ export class Battlefield {
         this.actors.splice(unit.id, 0, addActor(this.scene, unit, this.side))
       }
       const u = this.actors[unit.id] ?? (this.actors[unit.id] = addActor(this.scene, unit, this.side))
-      u.group.visible = alive(unit)
+      u.group.visible = alive(unit) && (u.own || !unit.veil)
       if (!u.group.visible) this.selection.delete(unit.id)
       if (immediate) u.group.position.set(unit.x, groundY(unit.x, unit.z), unit.z)
       u.start.x = immediate ? unit.x : u.target.x

@@ -1,4 +1,4 @@
-import type { Phase, Point, Side } from './protocol.ts'
+import type { Phase, Point, Side, Lobby } from './protocol.ts'
 import type { Checkpoint } from '../server/simulation.ts'
 
 export type OnlineReply =
@@ -7,6 +7,7 @@ export type OnlineReply =
       room: string
       side: Side
       phase: Phase
+      lobby?: Lobby
       seconds: number
       revision: number
       tick: number

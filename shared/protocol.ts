@@ -5,9 +5,11 @@ import type units from './units.json'
 export type Point = { x: number; z: number }
 export type Side = 0 | 1
 export type Role = keyof typeof units
-export type Soldier = Point & { id: number; side: Side; role: Role }
+export type Faction = Side | 2
+export type Soldier = Point & { id: number; side: Faction; role: Role }
 export type Position = Soldier & Partial<Vitals> & { moving: boolean; job?: Job; cargo?: Cargo }
 export type Action =
+  | import('./rpg.ts').HeroAction
   | { type: 'move'; ids: number[]; target: Point; queue: boolean }
   | { type: 'stop' | 'hold' | 'summon'; ids: number[] }
   | { type: 'attack'; ids: number[]; enemy: Target; queue?: boolean }
@@ -20,7 +22,10 @@ export type Action =
   | { type: 'train'; building: number; role?: Role }
   | { type: 'trade'; building: number; sell: Resource }
 
+export type Lobby = { players: number; ready: boolean }
+export type LobbyCommand = { type: 'ready'; ready: boolean } | { type: 'launch' }
 export type ClientMessage =
+  | LobbyCommand
   | { type: 'create' }
   | { type: 'join'; room: string; token?: string }
   | { type: 'leave' }
@@ -29,7 +34,7 @@ export type ClientMessage =
 export type Phase = 'waiting' | 'playing' | 'paused'
 export type ServerMessage =
   | { type: 'welcome'; room: string; token: string; side: Side; roster: Soldier[] }
-  | { type: 'phase'; phase: Phase; seconds: number }
+  | { type: 'phase'; phase: Phase; seconds: number; lobby?: Lobby }
   | { type: 'snapshot'; tick: number; units: Position[]; economy: Economy; battle: Battle }
   | { type: 'accepted'; target: Point }
   | { type: 'error'; message: string }

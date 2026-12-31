@@ -1,3 +1,4 @@
+import { isHero, items, type Item } from '../shared/rpg.ts'
 import { HALF_DEPTH, HALF_WIDTH } from '../shared/map.ts'
 import { plans, type Kind } from '../shared/economy.ts'
 import { SQUAD_SIZE, type Action, type Role } from '../shared/protocol.ts'
@@ -6,6 +7,25 @@ import stats from '../shared/units.json' with { type: 'json' }
 const id = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
 export function validateAction(data: Record<string, unknown>): Action | null {
   const { type, ids, building, node, resource, kind, sell, role, ally } = data
+  const { hero, slot, recipient, item, drop } = data
+  if (type === 'hireHero' && isHero(role)) return { type, role }
+  if (id(hero)) {
+    if (type === 'revive') return { type, hero }
+    if (type === 'loot' && id(drop)) return { type, hero, drop }
+    if (type === 'buy' && typeof item === 'string' && Object.hasOwn(items, item)) return { type, hero, item: item as Item }
+    if (id(slot) && slot < 6) {
+      if (type === 'give' && id(recipient)) return { type, hero, slot, recipient }
+      if (type === 'use' || type === 'sell' || type === 'drop') return { type, hero, slot }
+      if (slot < 4 && (type === 'learn' || type === 'cast')) {
+        if (data.target === undefined) return { type, hero, slot }
+        if (!data.target || typeof data.target !== 'object') return null
+        const { x, z } = data.target as Record<string, unknown>
+        if (typeof x === 'number' && Math.abs(x) <= HALF_WIDTH && typeof z === 'number' && Math.abs(z) <= HALF_DEPTH)
+          return { type, hero, slot, target: { x, z } }
+      }
+    }
+    return null
+  }
   if (id(building)) {
     if (type === 'cancel' || type === 'demolish' || type === 'untrain') return { type, building }
     if (type === 'train' && (role === undefined || typeof role === 'string' && Object.hasOwn(stats, role))) {

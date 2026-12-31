@@ -1,0 +1,105 @@
+#heroes-hud { top: calc(var(--pad) + 80px); left: var(--pad); width: 183px; padding: 9px; color: #ffdf93 }
+#match:not([data-phase=playing]) #heroes-hud { display: none }
+#heroes-hud button { font-size: 14px; font-weight: 750; gap: 8px }
+#heroes-hud small { display: block; color: #d4dae1; font-size: 11px; font-weight: 550; margin-top: 2px }
+#altar, #hunt { width: 100%; padding: 4px }
+#hunt { border-top: 1px solid #c7a26355; padding-top: 8px; margin-top: 6px; color: #edf2ed }
+#hero-list { display: flex; gap: 6px; justify-content: center }
+#hero-list button { width: 48px; aspect-ratio: 1; border: 1px solid #8398a6; position: relative; margin: 7px 0 4px; border-radius: 4px }
+#hero-list button.active { border-color: #ffda7e }
+#hero-list button.fallen { filter: grayscale(.85) }
+#hero-list img { width: 100%; border-radius: 3px }
+#hero-list span { position: absolute; bottom: -5px; right: -3px; min-width: 18px; font-size: 11px; background: #061527; border: 1px solid #8e815a; border-radius: 3px; padding: 0 3px }
+#book.frame { padding: clamp(20px,3vw,36px); width: min(948px,95vw); max-height: 94dvh; overflow-y: auto; text-align: center; background: linear-gradient(150deg,#21354b,#0b1624 76%) }
+#book h2 { margin: 8px 0 6px; font-size: clamp(32px,4vw,45px) }
+#book-top { margin: 0 20px; letter-spacing: .09em; font-size: 12px }
+#book-tip { margin: 0 0 18px; font-size: 15px }
+#book-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px }
+#book[data-mode=bag] #book-grid, #book[data-mode=shop] #book-grid { grid-template-columns: repeat(auto-fit,minmax(155px,1fr)) }
+#book-grid button {
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb,var(--hue) 19%,#203145) 0%,#111f31 72%);
+  border: 1px solid color-mix(in srgb,var(--hue) 46%,#26374a); border-radius: 4px;
+  display: flex; flex-direction: column; gap: 5px; padding: 15px 9px; justify-content: flex-start;
+}
+#book-grid button:enabled:hover { border-color: var(--hue); filter: brightness(1.18) }
+#book-grid button:disabled { opacity: .76 }
+#book[data-mode=details] button:disabled { opacity: 1 }
+#book-grid img, #book-grid svg { display: block; width: clamp(54px,7vw,82px); aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--hue); box-shadow: 0 3px 20px #02081080; margin-bottom: 5px }
+#book-grid svg { padding: 11px; width: 54px; height: 54px; color: var(--hue) }
+#book-grid small { font-size: 13px; color: var(--hue); font-weight: 750 }
+#book-grid b { font: 700 26px/1.06 var(--title); color: #ffefd4 }
+#book-grid span { color: #d4dde8; line-height: 1.45; font-size: 14px; padding-bottom: 7px }
+#book-grid strong { font-size: 13px; margin-top: auto; width: 100%; padding: 9px 1px 0; border-top: 1px solid #d7c58c44; color: #ffdb8c }
+#command.legend #squad .squad-top { display: none }
+#hero-identity { display: flex; align-items: center; gap: 8px }
+#hero-face { width: 48px; height: 48px; border: 1px solid #ebb65e; border-radius: 4px }
+#hero-identity > div { flex: 1; font-variant-numeric: tabular-nums }
+#hero-name { font-weight: 800; font-size: 14px; color: var(--gold) }
+#hero-numbers { font-size: 12px; color: #ceeeff; margin: 3px 0 }
+#details { padding: 4px; color: var(--gold) }
+#hero-xp { height: 4px; background: #030610 }
+#hero-xp div { background: linear-gradient(90deg,#a778c5,#f5bbff); height: 100% }
+#talents { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; margin: 12px 0 7px }
+#talents > div { position: relative }
+#talents button:first-child {
+  background: linear-gradient(155deg, color-mix(in srgb,var(--hue) 17%,#132130),#121e2d);
+  border: 1px solid color-mix(in srgb,var(--hue) 65%,#162331); padding: 5px 2px;
+  border-radius: 3px; width: 100%; height: 100%; flex-direction: column; gap: 2px;
+}
+#talents .locked { opacity: .75 }
+#talents .cool { filter: saturate(.3) }
+#talents .plus { position: absolute; top: -9px; right: -2px; border: 1px solid #ffe3a6; background: linear-gradient(#ffe8aa,#db983e); border-radius: 3px; box-shadow: 0 1px 7px #000; width: 26px; height: 25px; color: #291804 }
+#talents .plus .lucide { stroke-width: 3 }
+#talents button:first-child svg { color: var(--hue); width: 24px; height: 24px }
+#talents strong { font-size: 11px; line-height: 1.12; min-height: 24px; display: grid; place-items: center; color: #fff5d7 }
+#talents small { font-size: 11px; color: #c6e8ff }
+#hero-bag, #slots { display: flex; gap: 6px }
+#slots { flex: 1 }
+#slots button, #shop, #take { border-radius: 3px; color: var(--hue,#ffd98b); border: 1px solid var(--hue,#b19761a6); background: #060f1d96; padding: 4px; min-height: 33px; font-size: 13px }
+#slots button { flex: 1 }
+#shop { gap: 5px; padding: 4px 11px }
+#take { width: 100%; margin-top: 5px }
+#command.legend .orders { margin-top: 6px }
+@media(max-width:930px), (max-height:620px) {
+  #heroes-hud { top: calc(var(--pad) + 70px); width: 148px; padding: 6px }
+  #altar small { display: none }
+  #heroes-hud button { font-size: 13px }
+  #hero-list button { max-width: 39px }
+  #hero-name { font-size: 12px }
+  #hero-numbers { font-size: 11px }
+  #book-grid button { padding: 11px 7px }
+  #book-grid span { font-size: 13px }
+  #book-grid { gap: 7px }
+  #command.legend { max-height: calc(100dvh - 84px); overflow-y: auto }
+}
+@media(max-width:730px) {
+  #book-grid, #book[data-mode=bag] #book-grid, #book[data-mode=shop] #book-grid { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #book-grid b { font-size: 22px }
+  #book-tip { font-size: 14px }
+  #book-top { font-size: 11px }
+  #talents strong { font-size: 10px }
+  #slots, #hero-bag { gap: 3px }
+  #shop { font-size: 12px; padding: 4px 8px }
+  #shop svg { display: none }
+}
+@media(max-width:630px) and (orientation:portrait) {
+  #heroes-hud { top: 141px; width: 133px }
+  #heroes-hud button { font-size: 12px; gap: 4px }
+  #heroes-hud .lucide { width: 17px; height: 17px }
+  #map-frame { left: auto; right: var(--pad); top: 141px; bottom: auto }
+  #hero-face { width: 38px; height: 38px }
+}
+@media(max-height:490px) and (orientation:landscape) {
+  #heroes-hud { top: 85px; padding: 4px }
+  #talents { margin: 10px 0 4px }
+  #talents button:first-child { padding: 2px }
+  #talents button:first-child svg { width: 18px; height: 18px }
+  #hero-face { width: 35px; height: 35px }
+  #hero-identity { gap: 4px }
+  #talents .plus { height: 21px; width: 21px }
+  #command.legend #tabs { display: none }
+  #command.legend { max-height: calc(100dvh - 51px); touch-action: pan-y }
+  #hero-xp { height: 3px }
+  #hunt { margin-top: 0; padding: 3px }
+  #hero-list button { width: 31px }
+}

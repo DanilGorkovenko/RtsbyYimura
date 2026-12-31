@@ -1,13 +1,17 @@
 import * as T from 'three'
+import { championModel, monsterModel } from './legend.ts'
+import { camps, isHero, type Monster } from '../../shared/rpg.ts'
 import stats from '../../shared/units.json'
-import type { Role, Side } from '../../shared/protocol.ts'
+import type { Role, Side, Faction } from '../../shared/protocol.ts'
 import { banners, gold, iron, Shapes, steel } from './shapes.ts'
 
 const leather = '#582f21'
 const shadow = '#191a2b'
 const mail = '#7b879d'
 
-function body(role: Role, side: Side) {
+function body(role: Role, side: Faction) {
+  if (isHero(role)) return championModel(role, side)
+  if (Object.hasOwn(camps,role)) return monsterModel(role as Monster)
   const m = new Shapes()
   const flag = banners[side]
   if (role === 'warden') {
@@ -176,7 +180,7 @@ function body(role: Role, side: Side) {
   return m.mesh()
 }
 
-export function makeSoldier(role: Role, side: Side) {
+export function makeSoldier(role: Role, side: Faction) {
   const root = new T.Group()
   const trunk = body(role, side)
   const leg = new Shapes()
@@ -192,7 +196,7 @@ export function makeSoldier(role: Role, side: Side) {
   const right = left.clone()
   left.position.set(-0.211, 0.66, 0)
   right.position.set(0.211, 0.66, 0)
-  if (role === 'scout' || role === 'siege') left.scale.setScalar(0), right.scale.setScalar(0)
+  if (role === 'scout' || role === 'siege' || Object.hasOwn(camps,role)) left.scale.setScalar(0), right.scale.setScalar(0)
   root.add(trunk, left, right)
   root.traverse(obj => { obj.castShadow = false })
   return root

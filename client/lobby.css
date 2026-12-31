@@ -1,0 +1,45 @@
+#lobby {
+  display: flex; padding: clamp(12px, 4vw, 42px); overflow: auto;
+  background: linear-gradient(#07122259, #020c1cc4), url('/dawn.webp') center / cover;
+}
+#hall { width: min(900px,100%); margin: auto; padding: clamp(18px, 3vw, 36px); background: linear-gradient(125deg,#203247f7,#0b1726f7 70%) }
+#hall header, .party-title, #share-room, #invite, .party-row { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+#hall .eyebrow { margin: 0; font-size: 12px }
+#hall h2 { font-size: 52px; margin: 6px 0 0 }
+#quit-lobby { color: var(--gold); gap: 7px; padding: 10px }
+.lobby-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(18px, 3vw, 34px); align-items: stretch; margin: 22px 0 }
+.lobby-map { color: #d1c4ad; text-align: center; font-size: 14px; background: #081321; border: 1px solid var(--outline); padding: 6px 6px 16px }
+#chart { width: 100%; display: block; border-bottom: 1px solid var(--outline) }
+.lobby-map h3 { font: 700 31px var(--title); color: #ffe2a4; margin: 7px 0 0 }
+.lobby-party { display: flex; flex-direction: column; gap: 10px }
+.party-title { font-size: 18px; color: #ffe2ab; margin: 0 0 4px }
+.party-row { font-weight: 750; background: linear-gradient(90deg,#284c7688,#1d335044); min-height: 74px; padding: 12px; border-left: 3px solid #78bfff; font-size: 16px }
+.party-row.red { background: linear-gradient(90deg,#83353969,#64373d25); border-color: #f87c67 }
+.party-row .lucide { width: 32px; height: 32px; color: #84c8ff; fill: #2962b0 }
+.party-row.red .lucide { color: #ff826b; fill: #b43632 }
+.party-row div { flex: 1 }
+.party-row b, .party-row small { font-size: 13px; font-weight: 600; color: #ccdae4 }
+.party-row small { display: block; padding-top: 3px }
+#guest-state.marked { color: #a6f594 }
+#lobby-note { font-size: 15px; line-height: 1.5; color: #e5ebed; margin: auto 0; padding: 4px 0; min-height: 44px }
+#share-room { border-top: 1px solid #d1aa6747; padding-top: 18px; flex-wrap: wrap }
+#hall .code { margin: 0; flex-direction: column; gap: 4px; align-items: start; font-size: 14px }
+#hall .code strong { font-size: 20px }
+#invite { flex: 1; min-width: 0; margin-left: 16px }
+#link { font-size: 14px; margin: 0; min-width: 0; user-select: text }
+#copy { padding: 12px 16px; font-size: 14px; white-space: nowrap; margin: 0; border: 1px solid var(--outline); gap: 7px }
+#lan-note { width: 100%; font-size: 14px; color: #b9c9d7 }
+@media(max-width: 730px) {
+  .lobby-grid { grid-template-columns: 1fr; margin: 10px 0 15px; gap: 10px }
+  .lobby-map { display: grid; grid-template-columns: 34% 1fr; align-items: center; padding: 6px; font-size: 12px }
+  .lobby-map h3 { font-size: 24px; margin: 0 }
+  #chart { grid-row: span 2 }
+  #hall h2 { font-size: 38px }
+  #share-room, #invite { flex-direction: column; align-items: stretch; gap: 9px; margin: 0; width: 100% }
+  #hall .code { flex-direction: row; align-items: center }
+  #hall .eyebrow { font-size: 10px }
+  .party-row { font-size: 14px; gap: 6px; min-height: 55px; padding: 7px }
+  .party-row .lucide { width: 24px }
+  #lobby-note { min-height: 0; font-size: 14px }
+  #lan-note { font-size: 13px }
+}

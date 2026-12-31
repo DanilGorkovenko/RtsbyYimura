@@ -33,13 +33,45 @@ async function setup(t: TestContext) {
   return { database, send, advance: (ms: number) => { now += ms } }
 }
 
+async function launch(send: Awaited<ReturnType<typeof setup>>['send']) {
+  ok(await send(red, { type: 'join' }))
+  ok(await send(red, { type: 'ready', ready: true }))
+  assert.equal(ok(await send(blue, { type: 'launch' })).phase, 'playing')
+}
+
+test('lobby freezes the clock, checks both roles and lets another guest take a vacated seat', async t => {
+  const { send, advance } = await setup(t)
+  const joined = ok(await send(red, { type: 'join' }))
+  assert.deepEqual(joined.lobby, { players: 2, ready: false })
+  advance(8000)
+  assert.equal(ok(await send(blue, sync)).tick, 0)
+  assert.ok(ok(await send(blue, { type: 'launch' })).error)
+  assert.ok(ok(await send(blue, { type: 'ready', ready: true })).error)
+  assert.ok(ok(await send(red, { ...move, ids: [7] })).error)
+  ok(await send(red, { type: 'ready', ready: true }))
+  assert.ok(ok(await send(red, { type: 'launch' })).error)
+  ok(await send(red, { type: 'ready', ready: false }))
+  assert.ok(ok(await send(blue, { type: 'launch' })).error)
+  await send(red, { type: 'leave' })
+  assert.deepEqual(ok(await send(blue, sync)).lobby, { players: 1, ready: false })
+  ok(await send(third, { type: 'join' }))
+  ok(await send(third, { type: 'ready', ready: true }))
+  const start = ok(await send(blue, { type: 'launch' }))
+  assert.equal(start.tick, 0)
+  assert.equal(start.phase, 'playing')
+  assert.equal(start.lobby, undefined)
+  advance(500)
+  assert.equal(ok(await send(third, sync)).tick, 10)
+})
+
 test('only one of two simultaneous guests gets the last seat', async t => {
   const { send } = await setup(t)
   const results = await Promise.all([red, third].map(user => send(user, { type: 'join' })))
   assert.equal(results.filter(r => 'side' in r && r.side === 1).length, 1)
   assert.equal(results.filter(r => 'closed' in r && /два игрока/.test(r.closed)).length, 1)
   const host = ok(await send(blue, sync))
-  assert.equal(host.phase, 'playing')
+  assert.equal(host.phase, 'waiting')
+  assert.equal(host.lobby?.players, 2)
   assert.ok(!JSON.stringify(host).includes(red.key))
   assert.equal(ok(await send(blue, { ...sync, revision: host.revision })).checkpoint, undefined)
 })
@@ -47,7 +79,7 @@ test('only one of two simultaneous guests gets the last seat', async t => {
 test('two writers retain both moves, forbid foreign units and reject forged coordinates', async t => {
   const { send, advance } = await setup(t)
   assert.ok(ok(await send(blue, { ...move, ids: [0] })).error)
-  await send(red, { type: 'join' })
+  await launch(send)
   assert.match(ok(await send(red, { ...move, ids: [0, 7] })).error!, /своим/)
   assert.ok(ok(await send(blue, { ...move, ids: [0], target: { x: 34, z: 1 } })).error)
   const orders = await Promise.all([send(blue, { ...move, ids: [1] }), send(red, { ...move, ids: [7] })])
@@ -72,7 +104,7 @@ test('two writers retain both moves, forbid foreign units and reject forged coor
 
 test('pause freezes simulation, same seat resumes, old tab and third player are refused', async t => {
   const { send, advance } = await setup(t)
-  await send(red, { type: 'join' })
+  await launch(send)
   await send(blue, { ...move, ids: [1] })
   advance(9750)
   await send(blue, sync)
@@ -99,7 +131,7 @@ test('pause freezes simulation, same seat resumes, old tab and third player are 
 
 test('stale online rooms expire even if both devices went offline', async t => {
   const { send, advance } = await setup(t)
-  await send(red, { type: 'join' })
+  await launch(send)
   advance(102_001)
   assert.ok('closed' in await send(blue, { type: 'join', resume: true }))
 })
@@ -122,7 +154,7 @@ test('HTTPS entry point checks type, size and origin, serves no secrets', async 
 
 test('two players build and gather independently, with one charge across retries and reconnect', async t => {
   const { send, advance } = await setup(t)
-  await send(red, { type: 'join' })
+  await launch(send)
   const build = { type: 'build', kind: 'house', ids: [12, 13, 14], target: { x: -12, z: -7 }, seq: 1 }
   const gather = { type: 'gather', resource: 'gold', ids: [15, 16, 17], seq: 1 }
   const accepted = await Promise.all([send(blue, build), send(red, gather)])
@@ -146,7 +178,7 @@ test('two players build and gather independently, with one charge across retries
 
 test('online siege survives reconnect in battle and both players receive the same immutable final score', async t => {
   const { send, advance } = await setup(t)
-  ok(await send(red, { type: 'join' }))
+  await launch(send)
   const order = async (data: object) => {
     const r = ok(await send(blue, data))
     assert.equal(r.error, undefined)
@@ -169,7 +201,9 @@ test('online siege survives reconnect in battle and both players receive the sam
     assert.equal((await order(hire)).checkpoint!.economy.buildings[2].queue, seq - 1)
   }
   for (const ms of [8000, 8000, 5000, 5000]) await step(ms)
-  await order({ type: 'assault', ids: [0, 1, 2, 3, 4, 5, 18, 19, 20], target: { x: 18, z: 0 }, seq: 5 })
+  const reinforcements = (await order(sync)).checkpoint!.units.filter(u => u.side === 0 && u.role !== 'worker').map(u => u.id)
+  assert.equal(reinforcements.length, 9)
+  await order({ type: 'assault', ids: reinforcements, target: { x: 18, z: 0 }, seq: 5 })
   const fight = await step(4000)
   assert.ok(fight.battle.shots.length)
   opponent = { ...red, instance: '3'.repeat(32) }
@@ -186,4 +220,32 @@ test('online siege survives reconnect in battle and both players receive the sam
   advance(6000)
   assert.equal(ok(await send(opponent, sync)).tick, end.tick)
   assert.equal((await order({ type: 'train', building: 0, seq: 6 })).tick, end.tick)
+})
+
+test('guest can refresh before launch and a returning host keeps hero progression and camp loot', async t => {
+  const { send, advance } = await setup(t)
+  ok(await send(red, { type: 'join' }))
+  ok(await send(red, { type: 'ready', ready: true }))
+  const guest = { ...red, instance: '2'.repeat(32) }
+  advance(5200)
+  const waiting = ok(await send(guest, { type: 'join', resume: true }))
+  assert.deepEqual(waiting.lobby, { players: 2, ready: true })
+  assert.equal(waiting.tick, 0)
+  assert.equal(ok(await send(blue, { type: 'launch' })).phase, 'playing')
+  const hire = ok(await send(blue, { type: 'hireHero', role: 'tempest', seq: 1 }))
+  const hero = hire.checkpoint!.units.at(-1)!.id
+  assert.equal(hire.checkpoint!.units[hero].role, 'tempest')
+  assert.ok(ok(await send(guest, { type: 'learn', hero, slot: 1, seq: 1 })).error)
+  assert.ok(!ok(await send(blue, { type: 'learn', hero, slot: 0, seq: 2 })).error)
+  const march = { type: 'assault', ids: [0,1,2,3,4,5,hero], target: { x: -16, z: -14.5 }, seq: 3 }
+  assert.ok(!ok(await send(blue, march)).error)
+  advance(7000)
+  const opponent = ok(await send(guest, sync))
+  const back = ok(await send({ ...blue, instance: '3'.repeat(32) }, { type: 'join', resume: true }))
+  assert.deepEqual(JSON.parse(JSON.stringify(back.checkpoint)), JSON.parse(JSON.stringify(opponent.checkpoint)))
+  const h = back.checkpoint!.units[hero].hero!
+  assert.equal(h.level, 2)
+  assert.deepEqual(h.ranks, [1,0,0,0])
+  assert.equal(h.bag.length, 1)
+  assert.deepEqual(back.checkpoint!.battle.monsters, [2,0])
 })

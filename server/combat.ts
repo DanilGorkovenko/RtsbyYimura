@@ -148,7 +148,8 @@ function strike(s: Simulation, u: Unit, v: Entity) {
   const critical = roll(s.tick, u.id, 1) * 100 < spec.crit
   const aura = u.role !== 'healer' && s.units.some(p => p.hp && p.side === u.side && p.role === 'captain' && distance(p, u) < abilities.aura.radius)
   const base = spec.min + Math.floor(roll(s.tick, u.id, 2) * (spec.max - spec.min + 1))
-  const boost = (1 + bonusAura(s,u,'aura') / 100) * (1 - bonusAura(s,u,'weaken') / 100) *
+  const highGround = spec.reach >= 3 && !spec.flying && u.role !== 'healer' && s.map.high(u) && !s.map.high(v) && !flying(v)
+  const boost = (highGround ? 1.15 : 1) * (1 + bonusAura(s,u,'aura') / 100) * (1 - bonusAura(s,u,'weaken') / 100) *
     ((u.fury ?? 0) > s.tick ? 1.3 : 1) * (u.ambush ?? 1)
   delete u.veil; delete u.ambush
   const power = Math.round(base * boost * (aura ? abilities.aura.multiplier : 1) * (critical ? abilities.combat.critical : 1) * ((u.curse ?? 0) > s.tick ? abilities.frost.damage : 1))

@@ -1,3 +1,4 @@
+import { validMap, type MapId } from '../shared/arenas.ts'
 import { randomBytes, randomInt } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import {
@@ -39,13 +40,13 @@ export function createLobby(graceMs = 90_000) {
   const rooms = new Map<string, Room>()
   const pendingPong = new WeakSet<WebSocket>()
 
-  function openRoom() {
+  function openRoom(mapId: MapId = 'ford') {
     let code: string
     do {
       code = Array.from({ length: 8 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
     } while (rooms.has(code))
     const room: Room = {
-      code, ready: false, seats: [], simulation: new Simulation(true), activity: Date.now(), phase: 'waiting'
+      code, ready: false, seats: [], simulation: new Simulation(true,mapId), activity: Date.now(), phase: 'waiting'
     }
     rooms.set(code, room)
     return room
@@ -106,7 +107,8 @@ export function createLobby(graceMs = 90_000) {
       if (!room) {
         if (data.type === 'create') {
           if (rooms.size >= MAX_ROOMS) return refuse('Все комнаты заняты. Попробуйте позже.')
-          room = openRoom()
+          if (data.mapId !== undefined && !validMap(data.mapId)) return refuse('Неизвестная карта')
+          room = openRoom(data.mapId)
         } else if (data.type === 'join' && typeof data.room === 'string' && ROOM_FORMAT.test(data.room)) {
           room = rooms.get(data.room)
           if (!room) return refuse('Комната закрыта или код неверен.')
@@ -131,7 +133,7 @@ export function createLobby(graceMs = 90_000) {
         side = room.seats.indexOf(seat) as Side
         room.activity = Date.now()
         const roster = room.simulation.units.map(({ id, side, role, x, z }) => ({ id, side, role, x, z }))
-        send(socket, { type: 'welcome', room: room.code, token: seat.token, side, roster })
+        send(socket, { type: 'welcome', mapId: room.simulation.map.id, room: room.code, token: seat.token, side, roster })
         update(room)
         return
       }
@@ -158,7 +160,7 @@ export function createLobby(graceMs = 90_000) {
         return update(room)
       }
       if (room.phase !== 'playing') return send(socket, { type: 'error', message: 'Ждём второго игрока' })
-      const action = validateAction(data)
+      const action = validateAction(data,room.simulation.map.id)
       if (!action) return send(socket, { type: 'error', message: 'Некорректный приказ' })
       try {
         const target = room.simulation.command(side, action)

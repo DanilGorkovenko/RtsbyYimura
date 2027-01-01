@@ -1,14 +1,13 @@
 import * as T from 'three'
-import {
-  HALF_WIDTH, HALF_DEPTH, BRIDGES, BRIDGE_HALF, WATER_WIDTH, river,
-  elevation, onBridge, props, randomSource, clamp
-} from '../../shared/map.ts'
+import { BRIDGE_HALF, randomSource, clamp } from '../../shared/map.ts'
+import type { Arena } from '../../shared/arenas.ts'
 import { Shapes, banners, gold, type Vec } from './shapes.ts'
 
 const wood = '#74422b'
 const band = '#484052'
 
-export function groundY(x: number, z: number) {
+export function groundY(map: Arena, x: number, z: number) {
+  const {height:elevation,onBridge} = map
   const h = elevation(x, z)
   if (onBridge(z) && Math.abs(x) < 4.6) return Math.max(h, bridgeY(x))
   return h
@@ -18,27 +17,21 @@ function bridgeY(x: number) {
   return 0.36 - 0.015 * x * x
 }
 
-function pathDistance(x: number, z: number) {
-  const ax = Math.abs(x)
-  const center = Math.abs(z - 0.55 * Math.sin(x * 0.42))
-  const fork = Math.abs(Math.abs(z) - 11 + clamp((ax - 5) * 0.85, 0, 11))
-  return Math.min(center + Math.max(0, ax - 20), fork)
-}
-
-function terrain(random: () => number) {
+function terrain(map: Arena, random: () => number) {
+  const {height:elevation, trail:pathDistance, palette, width:HALF_WIDTH, depth:HALF_DEPTH} = map
   const land = new Shapes()
-  const a = new T.Color('#418654')
-  const b = new T.Color('#9ec956')
-  const shade = new T.Color('#34784f')
-  const path = new T.Color('#d5aa65')
+  const a = new T.Color(palette[0])
+  const b = new T.Color(palette[1])
+  const shade = new T.Color(palette[2])
+  const path = new T.Color(palette[3])
   const c = new T.Color()
   function patch(p: Vec, q: Vec, r: Vec) {
     const x = (p[0] + q[0] + r[0]) / 3
     const z = (p[2] + q[2] + r[2]) / 3
-    const d = Math.abs(x - river(z)) - WATER_WIDTH
+    const d = map.water(z) ? map.shore(x,z) : 12
     const field = 0.53 + 0.25 * Math.cos(x * 0.68 + z * 0.35) + 0.19 * Math.sin(z * 0.95 - x * 0.2)
     c.copy(a).lerp(b, field * 0.82)
-    const edge = Math.max(Math.abs(x) - 22, Math.abs(z) - 13)
+    const edge = Math.max(Math.abs(x) - HALF_WIDTH + 8, Math.abs(z) - HALF_DEPTH + 6)
     c.lerp(shade, clamp(edge * 0.14 + 0.04, 0, 0.88))
     const trail = pathDistance(x, z)
     c.lerp(path, clamp((1.73 - trail + 0.36 * random()) * 0.73, 0, 0.93))
@@ -49,14 +42,15 @@ function terrain(random: () => number) {
   }
   const sizeX = HALF_WIDTH + 14
   const sizeZ = HALF_DEPTH + 9
+  const density = map.id === 'ford' ? 2 : 1.5
   let row: Vec[] = []
-  for (let j = -sizeZ * 2; j <= sizeZ * 2; j++) {
+  for (let j = -sizeZ * density; j <= sizeZ * density; j++) {
     const prev = row
     row = []
-    for (let i = -sizeX * 2; i <= sizeX * 2; i++) {
-      const x = i / 2 + (random() - 0.5) * 0.27
-      const z = j / 2 + (random() - 0.5) * 0.27
-      const d = Math.abs(x - river(z)) - WATER_WIDTH
+    for (let i = -sizeX * density; i <= sizeX * density; i++) {
+      const x = i / density + (random() - 0.5) * 0.27
+      const z = j / density + (random() - 0.5) * 0.27
+      const d = map.water(z) ? map.shore(x,z) : 12
       const y = d < 0 ? Math.max(-1, d * 2) : elevation(x, z) + random() * 0.038
       const pt: Vec = [x, y, z]
       const k = row.length
@@ -142,10 +136,38 @@ function buildBridge(model: Shapes, center: number, random: () => number) {
   }
 }
 
-function forest(random: () => number, removed: Set<number>) {
+function outpost(t:Shapes) {
+  const canvas = '#32b9af', trim = '#ffda89', canvasLight = '#ffedc1'
+  t.pillar([0,0.21,0],1.8,1.92,0.42,'#735339',10)
+  for (const i of [-1,1]) for (const j of [-1,1]) t.pillar([1.17*i,1.29,j],0.1,0.12,2,wood,6)
+  for(let i=-3;i<=3;i++) for(const sign of [-1,1]) {
+    const tint = i%2 ? canvas : canvasLight
+    t.box([i*0.43,2.58,0.66*sign],[0.44,0.13,1.58],tint,[sign*0.51,0,0])
+    t.box([i*0.43,2.12,1.32*sign],[0.43,0.35,0.12],tint)
+  }
+  t.box([0,0.78,1.1],[2.5,0.73,0.6],wood)
+  t.box([0,1.14,1.1],[2.65,0.1,0.75],trim)
+  for (const i of [-1,0,1]) t.rock([i*0.63,1.35,1.1],[0.24,0.26,0.24],i?gold:canvas)
+  t.pillar([-1.16,3.33,0],0.045,0.05,1.7,wood)
+  t.box([-0.7,3.81,0],[0.96,0.58,0.08],canvas)
+  t.rock([-0.7,3.81,0.04],[0.18,0.22,0.06],trim)
+  t.at()
+}
+
+function forest(map:Arena, random: () => number, removed: Set<number>) {
+  const {height:elevation, props, bridges:BRIDGES, width:HALF_WIDTH, depth:HALF_DEPTH} = map
   const trees = new Shapes()
   const colors = ['#165b4c', '#1f704b', '#398345', '#458d46', '#6caa45']
   const leaves = ['#e68b24', '#f4b333', '#92b62f', '#b5ca3f']
+  if(map.id === 'ash') {
+    colors.splice(0,5,'#572c46','#76313a','#a23d34','#c05635','#ea803e')
+    leaves.splice(0,4,'#d96419','#ffb433','#be4540','#e26441')
+  } else if(map.id === 'lake') {
+    colors.splice(0,5,'#135266','#207778','#33857a','#55a891','#86ceb6')
+    leaves.splice(0,4,'#81b5aa','#ade7ca','#64bfbf','#89c6c8')
+  } else if(map.id === 'winds') {
+    leaves.splice(0,4,'#da7c17','#ffca45','#b89019','#d7aa23')
+  }
   const rocks = ['#737784', '#7e8182', '#8e8996', '#68697a']
   function tree(x: number, z: number, type: string, r: number) {
     const y = elevation(x, z)
@@ -172,14 +194,17 @@ function forest(random: () => number, removed: Set<number>) {
   for (const [id, p] of props.entries()) {
     if (p.type === 'mine') continue
     trees.hidden = removed.has(id)
-    if (p.type === 'keep') buildKeep(trees, p.x, p.z)
+    if (p.type === 'post') {
+      trees.at(p.x,elevation(p.x,p.z),p.z,0.22)
+      outpost(trees)
+    } else if (p.type === 'keep') buildKeep(trees, p.x, p.z)
     else tree(p.x, p.z, p.type, p.radius)
   }
   trees.hidden = false
   for (let i = 0; i < 710; i++) {
-    const x = random() * 76 - 38
-    const z = random() * 50 - 25
-    if (Math.abs(x) < HALF_WIDTH && Math.abs(z) < HALF_DEPTH || Math.abs(x - river(z)) < 3) continue
+    const x = (random()*2-1)*(HALF_WIDTH+8)
+    const z = (random()*2-1)*(HALF_DEPTH+6)
+    if (Math.abs(x) < HALF_WIDTH && Math.abs(z) < HALF_DEPTH || map.shore(x,z) < 0.8) continue
     tree(x, z, random() < 0.27 ? 'rock' : 'pine', 0.88 + random() * 0.55)
   }
   trees.at()
@@ -187,15 +212,16 @@ function forest(random: () => number, removed: Set<number>) {
   return trees.mesh(new T.MeshLambertMaterial({ vertexColors: true }))
 }
 
-function meadow(random: () => number) {
+function meadow(map:Arena,random: () => number) {
+  const {height:elevation, trail:pathDistance, onBridge, channel:river} = map
   const detail = new Shapes()
   for (let i = 0; i < 1550; i++) {
-    const x = random() * 60 - 30
-    const z = random() * 38 - 19
+    const x = (random()*2-1)*map.width
+    const z = (random()*2-1)*map.depth
     const y = elevation(x, z) + 0.026
-    const shore = Math.abs(x - river(z)) - WATER_WIDTH
+    const shore = map.water(z) ? map.shore(x,z) : 12
     if (shore < 0 || pathDistance(x, z) < 1.5 || (Math.abs(x) < 4.8 && onBridge(z, -0.1))) continue
-    const tint = random() > 0.55 ? '#648e30' : '#c1d44e'
+    const tint = map.id==='ash' ? (random()>0.55?'#993944':'#f1a134') : random() > 0.55 ? '#648e30' : '#c1d44e'
     detail.at(x, y, z, random() * 6)
     for (let j = -1; j <= 1; j++) {
       const dx = j * 0.087
@@ -206,9 +232,9 @@ function meadow(random: () => number) {
   }
   detail.at()
   for (let i = 0; i < 480; i++) {
-    const z = random() * 42 - 21
-    if (onBridge(z, -0.6)) continue
-    const x = river(z) + (i % 2 ? -1 : 1) * (WATER_WIDTH + random() * 0.87 - 0.51)
+    const z = (random()*2-1)*(map.depth+2)
+    if (!map.water(z) || onBridge(z, -0.6)) continue
+    const x = river(z) + (i % 2 ? -1 : 1) * (map.water(z) + random() * 0.87 - 0.51)
     const r = 0.08 + random() ** 3 * 0.49
     detail.rock([x, -0.035, z], [r, r * 0.7, r * 0.77], i % 4 ? '#98968c' : '#6a7784', [0, i, 0])
   }
@@ -217,16 +243,18 @@ function meadow(random: () => number) {
   return mesh
 }
 
-function water(random: () => number, scene: T.Scene, dynamic: T.Scene) {
+function water(map:Arena,random: () => number, scene: T.Scene, dynamic: T.Scene) {
+  const river = map.channel, length = map.depth * 2+10
   const stream = new Shapes()
-  for (let j = -56; j < 56; j++) {
+  for (let j = -length-8; j < length+8; j++) {
     const z = j / 2
-    const edge = (a: number, b: number): Vec => [river(a) + b, -0.135, a]
+    if (!map.water(z) && !map.water(z+0.5)) continue
+    const edge = (a: number, b: number): Vec => [river(a) + b * (map.water(a)+0.3)/2.5, -0.135, a]
     const colors = ['#97e6ce', '#52caca', '#24a8bf', '#218bb2', '#228db8', '#24a8bf', '#52caca', '#97e6ce']
     for (let k = 0; k < colors.length; k++) {
       const left = (k - 4) * 0.625
       const right = left + 0.625
-      const c = new T.Color(colors[k]).multiplyScalar(0.95 + 0.06 * Math.sin(z * 3))
+      const c = new T.Color(colors[k]).lerp(new T.Color(map.palette[4]),map.id === 'ford' ? 0 : 0.52).multiplyScalar(0.95 + 0.06 * Math.sin(z * 3))
       stream.triangle(edge(z, left), edge(z + 0.5, left), edge(z, right), c)
       stream.triangle(edge(z + 0.5, left), edge(z + 0.5, right), edge(z, right), c.multiplyScalar(1.05))
     }
@@ -236,28 +264,28 @@ function water(random: () => number, scene: T.Scene, dynamic: T.Scene) {
   scene.add(surface)
   const glints = new T.InstancedMesh(new T.BoxGeometry(1, 0.025, 0.05),
     new T.MeshBasicMaterial({ color: '#b7faf0', transparent: true, opacity: 0.71 }), 165)
-  const seeds = Array.from({ length: glints.count }, () => [random() * 4 - 2, random() * 48, random() * 0.4 + 0.12])
+  const seeds = Array.from({ length: glints.count }, () => [random() * 4 - 2, random() * length, random() * 0.4 + 0.12])
   const matrix = new T.Matrix4()
   dynamic.add(glints)
   return (time: number) => {
-    seeds.forEach(([dx, start, length], i) => {
-      const z = (start + time * 0.65) % 48 - 24
-      const size = length * (0.52 + Math.sin(start + time * 2.3) * 0.48)
-      glints.setMatrixAt(i, matrix.makeScale(size, 1, 1).setPosition(river(z) + dx, -0.09, z))
+    seeds.forEach(([dx, start, glintLength], i) => {
+      const z = (start + time * 0.65) % length - length/2
+      const size = glintLength * (0.52 + Math.sin(start + time * 2.3) * 0.48)
+      glints.setMatrixAt(i, matrix.makeScale(map.water(z) ? size:0, 1, 1).setPosition(river(z) + dx*map.water(z)/2.2, -0.09, z))
     })
     glints.instanceMatrix.needsUpdate = true
   }
 }
 
-export function landscape(scene: T.Scene, dynamic: T.Scene) {
+export function landscape(map:Arena, scene: T.Scene, dynamic: T.Scene) {
   const random = randomSource(1103)
-  scene.add(terrain(random), meadow(random))
-  scene.add(woodland(new Set()))
-  return water(random, scene, dynamic)
+  scene.add(terrain(map,random), meadow(map,random))
+  scene.add(woodland(map,new Set()))
+  return water(map,random, scene, dynamic)
 }
 
-export function woodland(removed: Set<number>) {
-  const mesh = forest(randomSource(1717), removed)
+export function woodland(map:Arena,removed: Set<number>) {
+  const mesh = forest(map,randomSource(1717), removed)
   mesh.name = 'woodland'
   return mesh
 }

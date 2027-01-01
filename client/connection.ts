@@ -1,3 +1,4 @@
+import type { MapId } from '../shared/arenas.ts'
 import { ROOM_FORMAT, type ClientMessage, type ServerMessage } from '../shared/protocol.ts'
 
 export function roomCode(input: string) {
@@ -30,13 +31,15 @@ export class Connection {
   private token?: string
   private retry?: number
   private deadline = 0
+  private mapId: MapId = 'ford'
   private events: ConnectionEvents
 
   constructor(events: ConnectionEvents) {
     this.events = events
   }
 
-  start(code = '') {
+  start(code = '', mapId: MapId = 'ford') {
+    this.mapId = mapId
     this.code = code
     this.token = code ? session(code) : undefined
     this.deadline = Date.now() + 12_000
@@ -53,7 +56,7 @@ export class Connection {
     const timeout = window.setTimeout(() => ws.close(), 7500)
     ws.onopen = () => {
       if (this.socket !== ws) return
-      this.send(this.code ? { type: 'join', room: this.code, token: this.token } : { type: 'create' })
+      this.send(this.code ? { type: 'join', room: this.code, token: this.token } : { type: 'create', mapId: this.mapId })
     }
     ws.onmessage = event => {
       if (this.socket !== ws) return

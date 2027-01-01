@@ -3,6 +3,7 @@ import {
   Flame, Zap, Snowflake, Eye, Moon, Swords, Star, Sparkles, Plus, Waves, Wind, HeartPulse, Crosshair, Target,
   Axe, ShieldPlus, WandSparkles, Skull, Sprout, Bell, Music, Bird, PawPrint, ShieldCheck
 } from 'lucide'
+import { atPost, mercenaries, type Mercenary } from '../shared/arenas.ts'
 import type { Action, Position } from '../shared/protocol.ts'
 import { distance } from '../shared/map.ts'
 import { complete, supply } from '../shared/economy.ts'
@@ -45,7 +46,7 @@ export function heroPanel(field: Battlefield, signal: AbortSignal, issue: (a: Ac
   const owned = () => field.live.filter(v => v.side === side && v.hero)
   const clock = () => field.battle.tick
   const selected = () => owned().find(v => v.hp && field.selection.has(v.id))
-  const market = (u: Position) => field.economy.buildings.some(b => b.hp && b.side === side && b.kind === 'market' && complete(b) && distance(u,b) <= 7)
+  const market = (u: Position) => atPost(field.map,u) || field.economy.buildings.some(b => b.hp && b.side === side && b.kind === 'market' && complete(b) && distance(u,b) <= 7)
   let pending: Champion | undefined, until = 0, previous = '', visible = '', inventoryKey = ''
   function open(title: string, tip: string, mode = '') {
     grid.replaceChildren()
@@ -120,8 +121,26 @@ export function heroPanel(field: Battlefield, signal: AbortSignal, issue: (a: Ac
     const u = v ?? owned().find(h => h.hp && market(h))
     if (!u?.hp || !u.hero) return toast('Подведите героя к своему рынку.')
     const trading = market(u)
-    open('Лавка героев', trading ? stats[u.role].name + ' · покупка попадёт в инвентарь. Для продажи нажмите на предмет.' :
+    const camp = atPost(field.map,u)
+    const near = [...field.map.posts].sort((a,b)=>distance(a,u)-distance(b,u))[0]
+    open(camp?'Вольный лагерь':'Лавка героев', camp ? 'Наёмники сразу встанут в строй и будут следовать за героем. Для продажи нажмите на предмет.' :
+      trading ? stats[u.role].name + ' · покупки попадут в инвентарь. Для продажи нажмите на предмет.' :
+      near ? 'Для торговли подойдите к своему рынку или к вольному лагерю. В лагере также можно нанять бойцов.' :
       'Чтобы купить предметы, постройте рынок и подведите к нему героя.','shop')
+    if(camp) {
+      const food=supply(field.economy,field.live,side)
+      for (const role of Object.keys(mercenaries) as Mercenary[]) {
+        const spec=stats[role], cost=mercenaries[role]
+        const full=food.used+food.pending>=food.limit
+        tile(spec.name,'Наёмник',spec.info,full?'Нужен дом':'Нанять · '+cost+' зол.','#8debe2',picture(field.icons[role]),
+          ()=>issue({type:'contract',hero:u.id,role}),full || field.economy.stocks[side].gold<cost)
+      }
+    } else if (near) {
+      tile('Вольный лагерь','Торговля и наём','Герой отправится к ближайшей лавке. На месте снова нажмите «Лавка».','В путь','#8debe2',icon('summon'),()=>{
+        issue({ type:'move',ids:[u.id],target:{x:near.x,z:near.z},queue:false })
+        field.focus(near)
+      })
+    }
     for (const id of Object.keys(items) as Item[]) {
       const x = items[id]
       if (x.tier === 4) continue
@@ -138,7 +157,7 @@ export function heroPanel(field: Battlefield, signal: AbortSignal, issue: (a: Ac
     open(x.name,rarities[x.tier]+' · '+x.info+(activeItem(id)?'.':'. Бонус действует, пока предмет в инвентаре.'),'bag')
     if (activeItem(id)) tile('Применить','Расходуемый',x.info,'Использовать',color,icon(x.icon),()=>issue({type:'use',hero,slot}))
     tile('Выбросить','На землю','Предмет можно подобрать любым героем.','Оставить здесь',color,icon('diamond'),()=>issue({type:'drop',hero,slot}))
-    tile('Продать','Рынок','Для продажи подойдите к своему рынку.',sellPrice(id)+' зол.',color,icon('sun'),()=>issue({type:'sell',hero,slot}),!market(u))
+    tile('Продать','Рынок',market(u)?'Вы получите половину стоимости.':'Для продажи подойдите к рынку или вольному лагерю.',sellPrice(id)+' зол.',color,icon('sun'),()=>issue({type:'sell',hero,slot}),!market(u))
     for (const friend of owned()) if (friend.id!==hero && friend.hp) {
       const close = distance(friend,u)<=6
       tile(stats[friend.role].name,'Передача',close?'Передать предмет союзнику.':'Подведите героев ближе.','Передать',color,

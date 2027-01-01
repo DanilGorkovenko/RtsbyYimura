@@ -34,7 +34,7 @@ export function randomSource(seed: number) {
   }
 }
 
-export type Prop = Point & { radius: number; type: 'pine' | 'birch' | 'rock' | 'keep' | 'mine' }
+export type Prop = Point & { radius: number; type: 'pine' | 'birch' | 'rock' | 'keep' | 'mine' | 'post' }
 
 function createProps() {
   const props: Prop[] = []
@@ -81,18 +81,18 @@ function createProps() {
 
 export const props = createProps()
 
-export function startingUnits(): Soldier[] {
+export function startingUnits(base = BASE_X): Soldier[] {
   const army: Soldier[] = []
   const rows: Role[][] = [['guard', 'captain', 'guard'], ['archer', 'guard', 'archer']]
   for (const side of [0, 1] as Side[]) {
     const sign = side === 0 ? -1 : 1
     rows.forEach((row, rank) => row.forEach((role, file) => {
-      army.push({ id: army.length, side, role, x: sign * (9 + 2.6 * rank), z: (file - 1) * 2.95 })
+      army.push({ id: army.length, side, role, x: sign * (base - 9 + 2.6 * rank), z: (file - 1) * 2.95 })
     }))
   }
   for (const side of [0, 1] as Side[]) {
     for (const z of [-2.2, 0, 2.2]) {
-      army.push({ id: army.length, side, role: 'worker', x: side ? 13.7 : -13.7, z })
+      army.push({ id: army.length, side, role: 'worker', x: (side ? 1 : -1) * (base - 4.3), z })
     }
   }
   return army

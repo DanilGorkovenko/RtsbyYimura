@@ -61,6 +61,8 @@ test('players in two Chromium processes can meet at the bridge and reconnect', {
 
   await a.goto(url)
   await a.locator('#create').click()
+  await a.getByRole('button', {name:'Янтарный брод'}).click()
+  await a.locator('#atlas-ok').click()
   await a.locator('#lobby').waitFor()
   const invite = new URL(await a.locator('#link').inputValue())
   assert.equal(invite.hash.slice(1), await a.locator('#room').textContent())

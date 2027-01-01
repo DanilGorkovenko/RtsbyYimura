@@ -1,5 +1,5 @@
 import { battleLayer } from './combatView.ts'
-import { complete, nodes, placement, plans, radius, remaining, ticks, type Kind } from '../shared/economy.ts'
+import { complete, resources, placement, plans, radius, remaining, ticks, type Kind } from '../shared/economy.ts'
 import type { Point } from '../shared/protocol.ts'
 import type { Battlefield } from './scene/battlefield.ts'
 import { modelWidth, picture } from './scene/settlement.ts'
@@ -18,6 +18,7 @@ export function buildingAt(field: Battlefield, cursor: Cursor) {
 }
 
 export function resourceAt(field: Battlefield, cursor: Cursor) {
+  const {nodes} = resources(field.map.id)
   let best: typeof nodes[number] | undefined, min = Infinity
   for (const n of nodes) {
     if (!remaining(field.economy, n.id)) continue
@@ -71,7 +72,11 @@ export function indicators(field: Battlefield) {
     const eco = field.economy
     const scale = field.pixels
     const hovered = hover && !plan ? resourceAt(field, hover) : undefined
-    for (const n of nodes) {
+    for (const post of field.map.posts) {
+      const p = field.project(post,4.5)
+      if (p.x>0 && p.x<w && p.y>0 && p.y<h && scale>12) tag(p.x,p.y,'Вольный лагерь · Лавка','#7affeb')
+    }
+    for (const n of resources(field.map.id).nodes) {
       if (!remaining(eco, n.id) || (n.type !== 'gold' && hovered !== n)) continue
       const p = field.project(n, n.type === 'gold' ? 3.5 : n.radius * 4.5)
       if (p.x < 0 || p.x > w || p.y < 0 || p.y > h) continue

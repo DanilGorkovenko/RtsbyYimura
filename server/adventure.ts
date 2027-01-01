@@ -1,3 +1,4 @@
+import { atPost, mercenaries } from '../shared/arenas.ts'
 import { distance } from '../shared/map.ts'
 import { alive, point } from '../shared/combat.ts'
 import { complete, supply } from '../shared/economy.ts'
@@ -19,7 +20,7 @@ function spare(s: Simulation, side: Side, count = 1) {
   return used + pending + count <= limit
 }
 const open = (s: Simulation, p: Point) => s.nav.nearestFree(p, s.units.filter(alive), 1.2)
-function altar(s: Simulation, side: Side) { return open(s, { x: side ? 14 : -14, z: side ? -4 : 4 }) }
+function altar(s: Simulation, side: Side) { return open(s, { x: (side ? 1 : -1) * (s.map.base - 4), z: side ? -4 : 4 }) }
 function normalize(u: Unit) {
   const spec = profile(u)
   u.hp = Math.min(u.hp, spec.hp)
@@ -28,11 +29,11 @@ function normalize(u: Unit) {
 
 export function initCamps(s: Simulation) {
   for (const role of Object.keys(camps) as Monster[]) {
-    const c = camps[role]
+    const c = camps[role], centre = s.map.guard(role)
     // Resolve nearby trees on one bank, then rotate the actual positions.
     const homes: Point[] = []
     for (const sign of [1, -1]) for (let i = 0; i < c.count; i++) {
-      const anchor = sign === 1 ? open(s, { x: c.x - i * 1.5, z: c.z }) :
+      const anchor = sign === 1 ? open(s, { x: centre.x - i * 1.5, z: centre.z }) :
         { x: -homes[i].x, z: -homes[i].z }
       if (sign === 1) homes.push(anchor)
       const v = recruit({ ...anchor, side: 2, id: s.units.length, role })
@@ -153,7 +154,19 @@ export function adventure(s: Simulation, side: Side, a: HeroAction): Point | und
     s.battle.drops.splice(s.battle.drops.indexOf(loot), 1)
     return
   }
-  if (a.type === 'buy' || a.type === 'sell') {
+  if (a.type === 'contract') {
+    if (!atPost(s.map,u)) return fail('Подведите героя к вольному лагерю')
+    if (!spare(s,side)) return fail('Нужно место в армии')
+    if (stock.gold < mercenaries[a.role]) return fail('Не хватает золота')
+    const p = open(s,u)
+    const unit = recruit({ ...p, id:s.units.length, role:a.role, side })
+    unit.order = { mode:'follow', ally:u.id }
+    stock.gold -= mercenaries[a.role]
+    s.units.push(unit)
+    flare(s,unit,side,stats[a.role].name,'#9cf4ee')
+    return p
+  }
+  if ((a.type === 'buy' || a.type === 'sell') && !atPost(s.map,u)) {
     if (!s.economy.buildings.some(b => b.hp && b.side === side && b.kind === 'market' && complete(b) && distance(b, u) <= 7))
       return fail('Подведите героя к своему рынку')
   }

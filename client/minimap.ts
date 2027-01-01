@@ -1,15 +1,13 @@
 import { campColor, camps, type Monster } from '../shared/rpg.ts'
-import { HALF_DEPTH, HALF_WIDTH, river, props, BRIDGES } from '../shared/map.ts'
 import { complete, radius } from '../shared/economy.ts'
 import type { Battlefield } from './scene/battlefield.ts'
 
-const unit = 6
-const w = HALF_WIDTH * 2 * unit
-const h = HALF_DEPTH * 2 * unit
-const xPixel = (x: number) => (x + HALF_WIDTH) * unit
-const zPixel = (z: number) => (z + HALF_DEPTH) * unit
-
 export function minimap(canvas: HTMLCanvasElement, field: Battlefield, signal: AbortSignal) {
+  const {width:HALF_WIDTH,depth:HALF_DEPTH,props,bridges:BRIDGES,channel:river,palette,water} = field.map
+  const unit = 6
+  const w = HALF_WIDTH * 2 * unit, h = HALF_DEPTH * 2 * unit
+  const xPixel = (x:number)=>(x+HALF_WIDTH)*unit
+  const zPixel = (z:number)=>(z+HALF_DEPTH)*unit
   canvas.width = w
   canvas.height = h
   const ctx = canvas.getContext('2d')!
@@ -23,18 +21,24 @@ export function minimap(canvas: HTMLCanvasElement, field: Battlefield, signal: A
     const next = 'map:' + cleared.join()
     if (stamp === next) return
     stamp = next
-    bg.fillStyle = '#7e904e'
+    bg.fillStyle = field.map.id==='ford'?'#7e904e':palette[1]
     bg.fillRect(0, 0, w, h)
     for (let i = 0; i < h; i++) {
-      bg.fillStyle = '#306c85'
-      bg.fillRect(xPixel(river(i / unit - HALF_DEPTH)) - 13, i, 26, 1)
+      const z = i/unit-HALF_DEPTH, r=water(z)*unit
+      bg.fillStyle = palette[4]
+      if(r) bg.fillRect(xPixel(river(z))-r,i,2*r,1)
+      else { bg.fillStyle='#a66448'; bg.fillRect(w/2-8*unit,i,16*unit,1) }
     }
     bg.fillStyle = '#cfad70'
     for (const z of BRIDGES) bg.fillRect(w / 2 - 29, zPixel(z) - 9, 58, 18)
     for (const [id, p] of props.entries()) {
       if (p.type === 'keep' || field.economy.left[id] === 0) continue
-      bg.fillStyle = p.type === 'rock' ? '#696858' : '#305d3e'
-      if (p.type === 'mine') {
+      bg.fillStyle = p.type === 'rock' ? '#696858' : palette[5]
+      if (p.type==='post') {
+        const x=xPixel(p.x), z=zPixel(p.z)
+        bg.beginPath(); bg.moveTo(x,z-13); bg.lineTo(x+11,z+8); bg.lineTo(x-11,z+8); bg.closePath()
+        bg.fillStyle='#78fff0'; bg.fill(); bg.strokeStyle='#003541'; bg.lineWidth=3; bg.stroke()
+      } else if (p.type === 'mine') {
         bg.save()
         bg.translate(xPixel(p.x), zPixel(p.z))
         bg.rotate(Math.PI / 4)

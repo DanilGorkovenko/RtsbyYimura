@@ -1,3 +1,4 @@
+import type { MapId } from '../shared/arenas.ts'
 import { Simulation } from '../server/simulation.ts'
 import { STEP_MS, type Action, type Phase, type LobbyCommand } from '../shared/protocol.ts'
 import type { OnlineReply } from '../shared/online.ts'
@@ -19,6 +20,7 @@ async function post(data: object, keepalive = false) {
 type Order = (Action | LobbyCommand) & { seq: number }
 
 export class OnlineConnection {
+  private mapId: MapId = 'ford'
   private events: ConnectionEvents
   private active?: { key: string; instance: string; room: string }
   private timer?: number
@@ -39,7 +41,8 @@ export class OnlineConnection {
     this.events = events
   }
 
-  start(room = '') {
+  start(room = '', mapId: MapId = 'ford') {
+    this.mapId = mapId
     const saved = room ? session(room) : undefined
     this.final = false
     this.resume = !!saved
@@ -78,7 +81,7 @@ export class OnlineConnection {
     if (!auth || this.sending || this.final) return
     this.sending = true
     const order = this.pending[0]
-    const cmd = this.world ? order || { type: 'sync' } : { type: auth.room ? 'join' : 'create', resume: this.resume }
+    const cmd = this.world ? order || { type: 'sync' } : auth.room ? { type: 'join', resume: this.resume } : { type:'create', mapId:this.mapId }
     const sent = performance.now()
     let reply: OnlineReply
     try {
@@ -112,7 +115,7 @@ export class OnlineConnection {
       session(auth.room, auth.key)
       history.replaceState(null, '', '#' + auth.room)
       const roster = this.world.units.map(({ id, side, role, x, z }) => ({ id, side, role, x, z }))
-      this.events.message({ type: 'welcome', room: auth.room, token: auth.key, side: reply.side, roster })
+      this.events.message({ type: 'welcome', mapId: this.world.map.id, room: auth.room, token: auth.key, side: reply.side, roster })
       if (this.active !== auth) return
     }
     if (this.phase !== reply.phase || reply.lobby) {

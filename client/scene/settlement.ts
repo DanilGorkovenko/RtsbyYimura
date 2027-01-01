@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { nodes, remaining, ticks, plans, type Economy, type Kind } from '../../shared/economy.ts'
+import {arena} from '../../shared/arenas.ts'
+import { resources, remaining, ticks, plans, type Economy, type Kind } from '../../shared/economy.ts'
 import type { Side } from '../../shared/protocol.ts'
 import { banners, gold, iron, Shapes, steel } from './shapes.ts'
 import { buildKeep, groundY } from './landscape.ts'
@@ -177,7 +178,7 @@ export class Settlement {
   private signature = ''
   update(scene: T.Scene, eco: Economy, software: boolean) {
     const list: { kind: Model; side: Side; stage: number; x: number; z: number }[] = []
-    for (const n of nodes) if (n.type === 'gold' && remaining(eco, n.id)) list.push({ kind: 'mine', side: 0, stage: 3, x: n.x, z: n.z })
+    for (const n of resources(eco.mapId).nodes) if (n.type === 'gold' && remaining(eco, n.id)) list.push({ kind: 'mine', side: 0, stage: 3, x: n.x, z: n.z })
     for (const b of eco.buildings) if (b.id >= 2) {
       list.push({ kind: b.kind, side: b.side, stage: Math.floor(3 * b.built / ticks(b.kind)), x: b.x, z: b.z })
     }
@@ -191,7 +192,7 @@ export class Settlement {
     }
     this.features = list.map(({ kind, side, stage, x, z }) => {
       const mesh = model(kind, side, stage)
-      mesh.position.set(x, groundY(x, z), z)
+      mesh.position.set(x, groundY(arena(eco.mapId),x, z), z)
       scene.add(mesh)
       return { mesh, image: software ? picture(kind, side, stage) : document.createElement('canvas'), width: sizes[kind] }
     })

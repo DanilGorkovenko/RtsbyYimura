@@ -6,7 +6,6 @@ import { banners } from './shapes.ts'
 import { makeSoldier } from './soldier.ts'
 
 const sun = new T.Vector3(-18, 34, -13).normalize()
-const pixelSize = 32
 
 // Orthographic CPU fallback for browsers without WebGL. Rasterize the original
 // vertex-coloured triangles once per map, then cache small frames for each pose.
@@ -105,11 +104,17 @@ export class SoftwareRenderer {
   private ctx: CanvasRenderingContext2D
   private view!: T.Matrix4
   private terrain!: HTMLCanvasElement
+  private pixels: number
+  private worldW: number
+  private worldH: number
   private pitch: number
   private yaw: number
   private frames = new Map<string, HTMLCanvasElement>()
 
-  constructor(canvas: HTMLCanvasElement, terrain: T.Scene, pitch: number, yaw: number) {
+  constructor(canvas: HTMLCanvasElement, terrain: T.Scene, pitch: number, yaw: number, width:number, depth:number) {
+    this.worldW = 2 * width + 24
+    this.worldH = 2 * depth + 22
+    this.pixels = Math.floor(2688 / this.worldW)
     this.ctx = canvas.getContext('2d', { alpha: false })!
     this.pitch = pitch
     this.yaw = yaw
@@ -118,9 +123,9 @@ export class SoftwareRenderer {
 
   refresh(terrain: T.Scene) {
     const { pitch, yaw } = this
-    const shadow = new Raster(2048, 2048, Math.asin(sun.y), Math.atan2(sun.x, sun.z), 22, 1024, true)
+    const shadow = new Raster(2048, 2048, Math.asin(sun.y), Math.atan2(sun.x, sun.z), 1850/this.worldW, 1024, true)
     shadow.draw(terrain)
-    const map = new Raster(84 * pixelSize, 60 * pixelSize, pitch, yaw, pixelSize)
+    const map = new Raster(this.worldW*this.pixels, this.worldH*this.pixels, pitch, yaw, this.pixels)
     map.draw(terrain, shadow)
     this.view = map.view
     this.terrain = map.canvas()
@@ -165,7 +170,7 @@ export class SoftwareRenderer {
     const ctx = this.ctx
     const { width, height } = ctx.canvas
     const scale = width / (2 * rx)
-    const ratio = scale / pixelSize
+    const ratio = scale / this.pixels
     const c = new T.Vector3(center.x, 0, center.z).applyMatrix4(this.view)
     const left = width / 2 - c.x * ratio, top = height / 2 - c.y * ratio
     ctx.fillStyle = '#528356'

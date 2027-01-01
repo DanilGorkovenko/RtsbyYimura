@@ -249,3 +249,23 @@ test('guest can refresh before launch and a returning host keeps hero progressio
   assert.equal(h.bag.length, 1)
   assert.deepEqual(back.checkpoint!.battle.monsters, [2,0])
 })
+
+test('host selects a persistent map per room, guest and replay packets cannot replace it', async t => {
+  const {database,close}=localDatabase()
+  t.after(close)
+  const clock=()=>10000
+  assert.ok('closed' in await exchange(database,{...blue,type:'create',mapId:'__proto__'},clock))
+  for(const mapId of ['lake','winds','pines','ash','ford']) {
+    const start=ok(await exchange(database,{...blue,type:'create',mapId},clock))
+    const {room}=start
+    const join={...red,type:'join',room,mapId:'ford'}
+    assert.equal(ok(await exchange(database,join,clock)).checkpoint?.economy.mapId,mapId)
+    ok(await exchange(database,{...red,type:'ready',ready:true,room},clock))
+    const game=ok(await exchange(database,{...blue,type:'launch',room,mapId:'winds'},clock))
+    assert.equal(game.checkpoint?.economy.mapId,mapId)
+    const back=ok(await exchange(database,{...join,resume:true,instance:'5'.repeat(32)},()=>11500))
+    assert.equal(back.phase,'playing')
+    assert.equal(back.checkpoint?.economy.mapId,mapId)
+    assert.deepEqual(back.checkpoint?.economy.buildings,start.checkpoint?.economy.buildings)
+  }
+})

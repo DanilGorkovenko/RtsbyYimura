@@ -52,8 +52,9 @@
       <div class="lobby-grid">
         <div class="lobby-map">
           <canvas id="chart" width="600" height="380" aria-label="Схема карты"></canvas>
-          <h3>Янтарный брод</h3>
-          <div>Малая карта · 3 переправы · 8 лагерей</div>
+          <h3 id="lobby-map-title"></h3>
+          <div id="lobby-map-info"></div>
+          <p id="lobby-tip"></p>
         </div>
         <section class="lobby-party" aria-label="Участники">
           <div class="party-title">Игроки <span id="party-count"></span></div>
@@ -179,6 +180,25 @@
     </section>
     <div class="hint frame"><i data-lucide="mouse"></i><span id="hint-text">ЛКМ · Выбор<br>ПКМ · Приказ</span></div>
   </main>
+  <dialog id="atlas" class="frame" aria-labelledby="atlas-heading">
+    <button class="close" aria-label="Закрыть"><i data-lucide="x"></i></button>
+    <div id="atlas-mode" class="eyebrow"></div>
+    <h2 id="atlas-heading">Выбор карты</h2>
+    <div class="atlas-body">
+      <nav id="atlas-list" aria-label="Карты"></nav>
+      <section id="atlas-info" aria-live="polite">
+        <canvas width="864" height="548" id="atlas-preview" aria-label="Предпросмотр карты"></canvas>
+        <div id="atlas-key"><span>◆ Шахты</span><span>● Монстры</span><span id="atlas-posts">▲ Лавка и наём</span></div>
+        <div id="atlas-route"></div>
+        <h3 id="atlas-title"></h3>
+        <div id="atlas-summary"></div>
+        <p id="atlas-tip"></p>
+      </section>
+    </div>
+    <footer><button class="close-action">Назад</button>
+      <button id="atlas-ok" class="action primary"><i data-lucide="swords"></i><span id="atlas-action"></span></button>
+    </footer>
+  </dialog>
   <dialog id="book" class="frame" aria-labelledby="book-title">
     <button class="close" aria-label="Закрыть"><i data-lucide="x"></i></button>
     <div id="book-top" class="eyebrow"></div>
@@ -233,6 +253,7 @@
       <dt>Приблизить / отдалить</dt><dd>Колесо мыши</dd>
       <dt>К выбранному отряду</dt><dd>Пробел</dd>
     </dl>
+    <p>Создатель выбирает карту и открывает лобби. Гость подтверждает готовность. Для тренировки можно выбрать любую из пяти карт. На новых картах бирюзовым треугольником отмечен вольный лагерь. Подведите к нему героя и нажмите «Лавка», чтобы купить предметы или мгновенно нанять бойцов за золото.</p>
     <p>В алтаре выберите первого героя бесплатно. Нажмите плюс над умением, чтобы его изучить, затем значок умения для применения. Большинство атак поражают текущую или ближайшую цель. Для скачка выберите точку на карте.</p>
     <p>Выделите армию клавишей Q и откройте «Лагеря». Побеждайте монстров рядом с героем. Клавиши F1–F3 возвращают к героям, нажатие на предмет открывает его действия. Для торговли нужен рынок рядом.</p>
     <p>Для победы разрушьте главную крепость соперника. «Штурм» отправит выбранных бойцов к ней через вражеские ряды. «В бой» и щелчок по земле задают направление атаки. Для фокусировки урона выберите конкретного врага. Щёлкните по значку вражеской крепости под ресурсами, чтобы увидеть её.</p>

@@ -4,7 +4,7 @@ import { createElement, Coins, Logs, Hammer, Wrench } from 'lucide'
 import type { Action, Position, Side } from '../shared/protocol.ts'
 import { alive, armorNames, attackNames, troops, type Target } from '../shared/combat.ts'
 import { distance } from '../shared/map.ts'
-import { byNode, complete, placement, plans, snapped, supply, ticks, type Kind, type Resource, type Structure } from '../shared/economy.ts'
+import { resources, complete, placement, plans, snapped, supply, ticks, type Kind, type Resource, type Structure } from '../shared/economy.ts'
 import type { Battlefield } from './scene/battlefield.ts'
 import { picture } from './scene/settlement.ts'
 import { buildingAt, indicators, resourceAt, type Cursor as Pixel, type Preview } from './economyView.ts'
@@ -26,9 +26,9 @@ const jobs = {
   repair: { icon: Wrench, text: 'Ремонт' }
 }
 
-function jobOf(u: Position) {
+function jobOf(u: Position, field: Battlefield) {
   if (u.job?.task !== 'gather') return u.job?.task
-  return u.cargo?.type ?? byNode.get(u.job.id)?.type
+  return u.cargo?.type ?? resources(field.map.id).byNode.get(u.job.id)?.type
 }
 
 export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) => void, signal: AbortSignal, toast: (s: string) => void) {
@@ -263,7 +263,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
       const id = Number(btn.dataset.id)
       btn.setAttribute('aria-pressed', String(selected.has(id)))
       const u = field.live[id]
-      const job = jobOf(u)
+      const job = jobOf(u,field)
       if (job !== btn.dataset.job) {
         btn.querySelector('.assignment')?.remove()
         if (job) {
@@ -325,7 +325,7 @@ export function controls(field: Battlefield, ownSide: Side, issue: (a: Action) =
       text('home-label', 'К рабочим')
       const idle = workers().filter(p => !p.job && !p.moving).length
       const single = people.length === 1 && people[0]
-      const job = single && jobOf(single)
+      const job = single && jobOf(single,field)
       text('work-summary', single && single.cargo ? 'Доставка · ' + single.cargo.count :
         job ? jobs[job].text : 'Свободно · ' + idle)
       for (const id of ['dig', 'chop', 'construct', 'fix']) button(id).disabled = !people.length

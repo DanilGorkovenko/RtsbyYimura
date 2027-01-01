@@ -2,7 +2,8 @@ import { alive, newBattle, type Battle } from '../../shared/combat.ts'
 import { initialEconomy, type Economy } from '../../shared/economy.ts'
 import { Settlement } from './settlement.ts'
 import * as T from 'three'
-import { clamp, HALF_DEPTH, HALF_WIDTH } from '../../shared/map.ts'
+import type { Arena } from '../../shared/arenas.ts'
+import { clamp } from '../../shared/map.ts'
 import { type Point, type Position, type Side, type Soldier } from '../../shared/protocol.ts'
 import stats from '../../shared/units.json'
 import { landscape, groundY, woodland } from './landscape.ts'
@@ -11,12 +12,12 @@ import { banners } from './shapes.ts'
 import { SoftwareRenderer } from './software.ts'
 import { TerrainCache } from './terrainCache.ts'
 
-function addActor(scene: T.Scene, soldier: Soldier, local: Side) {
+function addActor(map:Arena, scene: T.Scene, soldier: Soldier, local: Side) {
   const model = makeSoldier(soldier.role, soldier.side)
   model.rotation.y = soldier.side ? -0.48 : 0.98
   model.scale.setScalar(stats[soldier.role].scale)
   const group = new T.Group()
-  group.position.set(soldier.x, groundY(soldier.x, soldier.z), soldier.z)
+  group.position.set(soldier.x, groundY(map, soldier.x, soldier.z), soldier.z)
   const shadow = new T.Mesh(new T.CircleGeometry(0.86, 24),
     new T.MeshBasicMaterial({ color: '#242036', transparent: true, opacity: 0.29, depthWrite: false }))
   shadow.rotation.x = -Math.PI / 2
@@ -41,7 +42,8 @@ function addActor(scene: T.Scene, soldier: Soldier, local: Side) {
 }
 
 export class Battlefield {
-  economy = initialEconomy()
+  economy: Economy
+  readonly map: Arena
   battle = newBattle()
   live: Position[] = []
   private settlement = new Settlement()
@@ -71,7 +73,9 @@ export class Battlefield {
   private readonly yaw = 0.238
   readonly selection = new Set<number>()
 
-  constructor(canvas: HTMLCanvasElement, roster: Soldier[], side: Side) {
+  constructor(canvas: HTMLCanvasElement, roster: Soldier[], side: Side, map: Arena) {
+    this.map = map
+    this.economy = initialEconomy(map.id)
     this.canvas = canvas
     this.side = side
     this.terrain.background = new T.Color('#99c8b9')
@@ -82,13 +86,14 @@ export class Battlefield {
     this.scene.add(sky.clone(), sun.clone())
     sun.castShadow = true
     sun.shadow.mapSize.set(2048, 2048)
-    Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 95 })
+    const edge = map.width+6
+    Object.assign(sun.shadow.camera, { left: -edge, right: edge, top: edge, bottom: -edge, near: 0.1, far: 115 })
     sun.shadow.normalBias = 0.055
     sun.shadow.bias = -0.00035
     sun.shadow.radius = 2
     sun.shadow.camera.updateProjectionMatrix()
     this.terrain.add(sun)
-    this.water = landscape(this.terrain, this.scene)
+    this.water = landscape(map,this.terrain, this.scene)
     const context = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })
     if (context) {
       this.renderer = new T.WebGLRenderer({ canvas, context, antialias: true, alpha: false, powerPreference: 'high-performance' })
@@ -99,17 +104,17 @@ export class Battlefield {
       this.renderer.shadowMap.autoUpdate = false
       this.renderer.shadowMap.needsUpdate = true
     } else {
-      this.software = new SoftwareRenderer(canvas, this.terrain, this.angle, this.yaw)
+      this.software = new SoftwareRenderer(canvas, this.terrain, this.angle, this.yaw,map.width,map.depth)
       this.icons = this.software.portraits(side)
     }
-    this.actors = roster.map(unit => addActor(this.scene, unit, side))
+    this.actors = roster.map(unit => addActor(this.map, this.scene, unit, side))
     this.marker.rotation.x = -Math.PI / 2
     this.scene.add(this.marker)
     this.live = roster.map(u => ({ ...u, moving: false }))
     this.settlement.update(this.scene, this.economy, !!this.software)
     // The red mine is below its keep. Leave it clear of the command deck.
     const tall = canvas.clientWidth < canvas.clientHeight
-    const startX = tall ? 14 : side ? 8 : 11
+    const startX = map.base - (tall ? 4 : side ? 10 : 7)
     this.center.x = side ? startX : -startX
     this.center.z = side ? 3.5 : -1.2
     this.resize()
@@ -134,8 +139,8 @@ export class Battlefield {
     const h = clamp(39 / aspect, 21, 29) / this.zoom
     const w = aspect * h
     const radius = h / Math.sin(this.angle) / 2
-    const xLimit = Math.max(0, HALF_WIDTH + 2 - w / 2)
-    const zLimit = Math.max(0, HALF_DEPTH + 1 - radius)
+    const xLimit = Math.max(0, this.map.width + 2 - w / 2)
+    const zLimit = Math.max(0, this.map.depth + 1 - radius)
     this.center.x = clamp(this.center.x, -xLimit, xLimit)
     this.center.z = clamp(this.center.z, -zLimit, zLimit)
     const { x, z } = this.center
@@ -189,9 +194,9 @@ export class Battlefield {
     const sz = (2 * py / this.view.height - 1) * rz
     let gx = x, gz = z, offset = 0
     for (let i = 0; i < 4; i++) {
-      gx = clamp(x + sx * Math.cos(this.yaw) + (sz + offset) * Math.sin(this.yaw), -HALF_WIDTH, HALF_WIDTH)
-      gz = clamp(z - sx * Math.sin(this.yaw) + (sz + offset) * Math.cos(this.yaw), -HALF_DEPTH, HALF_DEPTH)
-      offset = groundY(gx, gz) / Math.tan(this.angle)
+      gx = clamp(x + sx * Math.cos(this.yaw) + (sz + offset) * Math.sin(this.yaw), -this.map.width, this.map.width)
+      gz = clamp(z - sx * Math.sin(this.yaw) + (sz + offset) * Math.cos(this.yaw), -this.map.depth, this.map.depth)
+      offset = groundY(this.map,gx, gz) / Math.tan(this.angle)
     }
     return { x: gx, z: gz }
   }
@@ -203,7 +208,7 @@ export class Battlefield {
   get pixels() { return this.view.width / (2 * this.camera.right) }
 
   project(p: Point, up = 0) {
-    this.temp.set(p.x, groundY(p.x, p.z) + up, p.z).project(this.camera)
+    this.temp.set(p.x, groundY(this.map,p.x, p.z) + up, p.z).project(this.camera)
     return { x: (1 + this.temp.x) * this.view.width / 2, y: (1 - this.temp.y) * this.view.height / 2 }
   }
 
@@ -244,7 +249,7 @@ export class Battlefield {
   }
 
   mark(point: Point) {
-    this.marker.position.set(point.x, groundY(point.x, point.z) + 0.14, point.z)
+    this.marker.position.set(point.x, groundY(this.map,point.x, point.z) + 0.14, point.z)
     this.markerTime = performance.now()
   }
 
@@ -261,7 +266,7 @@ export class Battlefield {
       this.terrain.remove(previous)
       previous.geometry.dispose()
       previous.material.dispose()
-      this.terrain.add(woodland(new Set(removed)))
+      this.terrain.add(woodland(this.map,new Set(removed)))
       this.cache.invalidate()
       if (this.renderer) this.renderer.shadowMap.needsUpdate = true
       this.software?.refresh(this.terrain)
@@ -275,12 +280,12 @@ export class Battlefield {
       const old = this.actors[unit.id]
       if (old && (old.soldier.side !== unit.side || old.soldier.role !== unit.role)) {
         this.removeActor(unit.id)
-        this.actors.splice(unit.id, 0, addActor(this.scene, unit, this.side))
+        this.actors.splice(unit.id, 0, addActor(this.map, this.scene, unit, this.side))
       }
-      const u = this.actors[unit.id] ?? (this.actors[unit.id] = addActor(this.scene, unit, this.side))
+      const u = this.actors[unit.id] ?? (this.actors[unit.id] = addActor(this.map, this.scene, unit, this.side))
       u.group.visible = alive(unit) && (u.own || !unit.veil)
       if (!u.group.visible) this.selection.delete(unit.id)
-      if (immediate) u.group.position.set(unit.x, groundY(unit.x, unit.z), unit.z)
+      if (immediate) u.group.position.set(unit.x, groundY(this.map,unit.x, unit.z), unit.z)
       u.start.x = immediate ? unit.x : u.target.x
       u.start.z = immediate ? unit.z : u.target.z
       u.target = unit
@@ -313,7 +318,7 @@ export class Battlefield {
       const { start, target, model, soldier } = u
       const x = start.x + (target.x - start.x) * t
       const z = start.z + (target.z - start.z) * t
-      u.group.position.set(x, groundY(x, z), z)
+      u.group.position.set(x, groundY(this.map,x, z), z)
       u.speed = T.MathUtils.damp(u.speed, !paused && target.moving ? 1 : 0, 12, dt)
       u.stride += 13 * dt * u.speed
       const turn = u.heading - model.rotation.y

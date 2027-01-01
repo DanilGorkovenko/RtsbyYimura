@@ -22,6 +22,7 @@ export type HeroAction =
   | { type: 'hireHero'; role: Champion }
   | { type: 'revive'; hero: number }
   | { type: 'learn' | 'cast'; hero: number; slot: number; target?: Point }
+  | { type: 'contract'; hero: number; role: import('./arenas.ts').Mercenary }
   | { type: 'buy'; hero: number; item: Item }
   | { type: 'use' | 'drop' | 'sell'; hero: number; slot: number }
   | { type: 'give'; hero: number; slot: number; recipient: number }

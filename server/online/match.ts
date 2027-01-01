@@ -1,3 +1,4 @@
+import { validMap } from '../../shared/arenas.ts'
 import { ROOM_FORMAT, STEP_MS, type Phase, type Point, type Side } from '../../shared/protocol.ts'
 import type { OnlineReply } from '../../shared/online.ts'
 import { Simulation, type Checkpoint } from '../simulation.ts'
@@ -58,9 +59,10 @@ export async function exchange(db: Database, data: Packet, clock = Date.now): Pr
   const seat = (seen: number): Seat => ({ key, instance, seen, seq: 0, windowStart: seen, count: 0 })
   const store = storage(db)
   if (type === 'create') {
+    if (data.mapId !== undefined && !validMap(data.mapId)) return {closed: 'Неизвестная карта'}
     const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => ALPHABET[b % ALPHABET.length]).join('')
     const now = clock()
-    const room: Room = { ready: false, seats: [seat(now)], at: now, world: new Simulation(true), activity: now }
+    const room: Room = { ready: false, seats: [seat(now)], at: now, world: new Simulation(true,data.mapId), activity: now }
     if (!await store.create(code, JSON.stringify(room), expires(room), now)) {
       return { closed: 'Все комнаты заняты. Попробуйте позже.' }
     }
@@ -129,7 +131,7 @@ export async function exchange(db: Database, data: Packet, clock = Date.now): Pr
       room.activity = now
     } else if (type !== 'sync' && type !== 'join') {
       if (before !== 'playing') return { ...current(), error: 'Ждём второго игрока' }
-      const action = validateAction(data)
+      const action = validateAction(data,world.map.id)
       const seq = data.seq
       if (!action || typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 1) {
         return { ...current(), error: 'Некорректный приказ' }

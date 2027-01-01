@@ -6,7 +6,8 @@ import { trainDefender } from '../server/training.ts'
 import { Simulation } from '../server/simulation.ts'
 import { TEAMS, type Phase, type ServerMessage } from '../shared/protocol.ts'
 import { lobbyPanel } from './lobby.ts'
-import { MAP_NAME } from '../shared/map.ts'
+import { arena, type MapId } from '../shared/arenas.ts'
+import { atlas } from './atlas.ts'
 import { Battlefield } from './scene/battlefield.ts'
 import { controls } from './controls.ts'
 import { OnlineConnection } from './online.ts'
@@ -99,9 +100,9 @@ function enterMap(data: Extract<ServerMessage, { type: 'welcome' }>) {
   match.hidden = false
   match.dataset.side = String(data.side)
   el('side').textContent = TEAMS[data.side] + ' · Вы'
-  el('map-name').textContent = MAP_NAME
+  el('map-name').textContent = arena(data.mapId).name
   try {
-    field = new Battlefield(el('world') as HTMLCanvasElement, data.roster, data.side)
+    field = new Battlefield(el('world') as HTMLCanvasElement, data.roster, data.side, arena(data.mapId))
   } catch (e) {
     console.error(e)
     connection.end()
@@ -144,7 +145,7 @@ function onMessage(data: ServerMessage) {
       if (data.lobby && entry) {
         menu.hidden = match.hidden = true
         lobby.hidden = false
-        renderLobby(entry.side, data.lobby, phase === 'paused')
+        renderLobby(entry.side, data.lobby, phase === 'paused',entry.mapId)
         return
       }
       if (!field && entry) enterMap(entry)
@@ -228,22 +229,21 @@ const connection = new Transport({
   }
 })
 
-function start(code = '') {
+function start(code = '',mapId:MapId='ford') {
   if (busy) return
   el('toast').hidden = true
   loading(code ? 'Входим в комнату…' : 'Создаём комнату…')
-  connection.start(code)
+  connection.start(code,mapId)
 }
 
 const renderLobby = lobbyPanel(command => connection.send(command))
 el('quit-lobby').onclick = () => connection.end()
-el('create').onclick = () => start()
-el('practice').onclick = () => {
+atlas(id=>start('',id),mapId => {
   if (busy) return
   loading('Готовим тренировку…')
-  practice = new Simulation(true)
+  practice = new Simulation(true,mapId)
   const defend = trainDefender(practice)
-  onMessage({ type: 'welcome', roster: practice.units, room: '', token: '', side: 0 })
+  onMessage({ type: 'welcome', mapId, roster: practice.units, room: '', token: '', side: 0 })
   if (!practice) return
   onMessage({ type: 'phase', phase: 'playing', seconds: 0 })
   onMessage(practice.snapshot())
@@ -253,7 +253,7 @@ el('practice').onclick = () => {
     practice.advanceTo(practice.tick + 2)
     onMessage(practice.snapshot())
   }, 100)
-}
+})
 el('join').onclick = () => {
   el('join-error').hidden = true
   input.value = ''

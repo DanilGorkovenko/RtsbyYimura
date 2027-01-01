@@ -3,11 +3,12 @@ import { canHit, endCombatTick, fight, getTarget, startCombatTick } from './comb
 import { alive, newBattle, point, troops, vitals, type Order, type Vitals } from '../shared/combat.ts'
 import abilities from '../shared/abilities.json' with { type: 'json' }
 import stats from '../shared/units.json' with { type: 'json' }
+import {arena, type MapId} from '../shared/arenas.ts'
 import { distance, startingUnits } from '../shared/map.ts'
 import { STEP_MS, UNIT_RADIUS, type Action, type Point, type Side, type Soldier } from '../shared/protocol.ts'
 import { navigation, type Navigation } from './navigation.ts'
 import {
-  byNode, complete, initialEconomy, nodes, placement, plans, radius, remaining, snapped, supply, ticks,
+  resources, complete, initialEconomy, placement, plans, radius, remaining, snapped, supply, ticks,
   type Cargo, type Job, type Resource, type Structure
 } from '../shared/economy.ts'
 
@@ -88,25 +89,30 @@ function assign(u: Unit, job?: Job) {
 
 export class Simulation {
   tick = 0
-  units = startingUnits().map(recruit)
-  economy = initialEconomy()
+  units: Unit[]
+  economy: ReturnType<typeof initialEconomy>
+  get map() { return arena(this.economy.mapId) }
+  get resources() { return resources(this.economy.mapId) }
   battle = newBattle()
   #grid?: Navigation
   get nav() { return this.#grid ??= navigation(this.economy) }
 
-  constructor(withCamps = false) {
+  constructor(withCamps = false, mapId: MapId = 'ford') {
+    this.economy = initialEconomy(mapId)
+    this.units = startingUnits(this.map.base).map(recruit)
     if (withCamps) initCamps(this)
   }
 
   // Checkpoints come from authoritative storage, never from a player.
   static restore(checkpoint: Checkpoint) {
-    const world = new Simulation()
+    const world = new Simulation(false, checkpoint.economy?.mapId)
     world.tick = checkpoint.tick
     world.units = checkpoint.units
     world.battle = { ...newBattle(), ...checkpoint.battle }
     world.battle.tick = checkpoint.tick
     for (const u of world.units) if (u.hp === undefined) Object.assign(u, vitals(u.role))
     world.economy = checkpoint.economy ?? initialEconomy()
+    world.economy.mapId ??= 'ford'
     if (!checkpoint.economy) world.units.push(...startingUnits().slice(12).map(recruit))
     // JSON serializes the "no waypoint yet" sentinel Infinity as null.
     for (const u of world.units) if (u.closest == null) u.closest = Infinity
@@ -202,7 +208,7 @@ export class Simulation {
       if (squad.some(u => u.role !== 'worker')) throw new Error('Выберите рабочих')
       const eco = this.economy
       if (action.type === 'gather') {
-        const choices = squad.map(u => action.node === undefined ? this.closestResource(u, action.resource) : byNode.get(action.node))
+        const choices = squad.map(u => action.node === undefined ? this.closestResource(u, action.resource) : this.resources.byNode.get(action.node))
         if (choices.some(n => !n || n.type !== action.resource || !remaining(eco, n.id))) throw new Error('Источник исчерпан')
         squad.forEach((u, i) => assign(u, { task: 'gather', id: choices[i]!.id, elapsed: 0 }))
         return { x: choices[0]!.x, z: choices[0]!.z }
@@ -328,6 +334,7 @@ export class Simulation {
   }
 
   private closestResource(unit: Unit, type: Resource) {
+    const { nodes } = this.resources
     let best: typeof nodes[number] | undefined
     let min = Infinity
     for (const n of nodes) {
@@ -381,7 +388,7 @@ export class Simulation {
       job.elapsed = 0
       return
     }
-    const node = byNode.get(job.id)!
+    const node = this.resources.byNode.get(job.id)!
     const left = remaining(eco, node.id)
     if (!left) {
       const replacement = this.closestResource(u, node.type)

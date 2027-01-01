@@ -1,3 +1,4 @@
+import type { MapId } from './arenas.ts'
 import type { Cargo, Economy, Job, Kind, Resource } from './economy.ts'
 import type { Battle, Target, Vitals } from './combat.ts'
 import type units from './units.json'
@@ -26,14 +27,14 @@ export type Lobby = { players: number; ready: boolean }
 export type LobbyCommand = { type: 'ready'; ready: boolean } | { type: 'launch' }
 export type ClientMessage =
   | LobbyCommand
-  | { type: 'create' }
+  | { type: 'create'; mapId?: MapId }
   | { type: 'join'; room: string; token?: string }
   | { type: 'leave' }
   | Action
 
 export type Phase = 'waiting' | 'playing' | 'paused'
 export type ServerMessage =
-  | { type: 'welcome'; room: string; token: string; side: Side; roster: Soldier[] }
+  | { type: 'welcome'; mapId: MapId; room: string; token: string; side: Side; roster: Soldier[] }
   | { type: 'phase'; phase: Phase; seconds: number; lobby?: Lobby }
   | { type: 'snapshot'; tick: number; units: Position[]; economy: Economy; battle: Battle }
   | { type: 'accepted'; target: Point }

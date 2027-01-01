@@ -1,15 +1,17 @@
 import { isHero, items, type Item } from '../shared/rpg.ts'
-import { HALF_DEPTH, HALF_WIDTH } from '../shared/map.ts'
+import { arena, mercenaries, type Mercenary, type MapId } from '../shared/arenas.ts'
 import { plans, type Kind } from '../shared/economy.ts'
 import { SQUAD_SIZE, type Action, type Role } from '../shared/protocol.ts'
 import stats from '../shared/units.json' with { type: 'json' }
 
 const id = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
-export function validateAction(data: Record<string, unknown>): Action | null {
+export function validateAction(data: Record<string, unknown>, mapId: MapId = 'ford'): Action | null {
+  const {width:HALF_WIDTH, depth:HALF_DEPTH} = arena(mapId)
   const { type, ids, building, node, resource, kind, sell, role, ally } = data
   const { hero, slot, recipient, item, drop } = data
   if (type === 'hireHero' && isHero(role)) return { type, role }
   if (id(hero)) {
+    if (type === 'contract' && typeof role === 'string' && Object.hasOwn(mercenaries, role)) return { type, hero, role: role as Mercenary }
     if (type === 'revive') return { type, hero }
     if (type === 'loot' && id(drop)) return { type, hero, drop }
     if (type === 'buy' && typeof item === 'string' && Object.hasOwn(items, item)) return { type, hero, item: item as Item }
